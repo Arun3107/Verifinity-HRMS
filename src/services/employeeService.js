@@ -595,6 +595,18 @@ export async function getEmployeeDashboardStats(userId) {
 
   const profile = profileResult.data || {};
   const payroll = payrollResult.data || {};
+  let managerName = null;
+
+  if (profile.manager_id) {
+    const { data, error } = await supabase.rpc("get_basic_profile_by_id", {
+      p_profile_id: profile.manager_id,
+    });
+
+    if (error) throw error;
+
+    const manager = Array.isArray(data) ? data[0] : data;
+    managerName = manager?.full_name || null;
+  }
 
   const requiredDocumentTypes = REQUIRED_EMPLOYEE_DOCUMENT_TYPES;
 
@@ -628,87 +640,107 @@ export async function getEmployeeDashboardStats(userId) {
     dateOfJoining: profile.date_of_joining,
     designation: profile.designation,
     managerId: profile.manager_id,
+    managerName,
   };
 }
 
 export async function getAllDepartments() {
-  const { data, error } = await supabase
-    .from("departments")
-    .select("id, name, is_active, created_at")
-    .order("name");
+  const [departmentsResult, employeesResult] = await Promise.all([
+    supabase
+      .from("departments")
+      .select("id, name, is_active, created_at")
+      .order("name"),
+    supabase
+      .from("profiles")
+      .select("id, department_id, is_active")
+      .not("department_id", "is", null),
+  ]);
 
-  if (error) throw error;
+  if (departmentsResult.error) throw departmentsResult.error;
+  if (employeesResult.error) throw employeesResult.error;
 
-  return data || [];
+  const employeeCounts = new Map();
+
+  for (const employee of employeesResult.data || []) {
+    const current = employeeCounts.get(employee.department_id) || {
+      employeeCount: 0,
+      activeEmployeeCount: 0,
+    };
+
+    current.employeeCount += 1;
+    if (employee.is_active) current.activeEmployeeCount += 1;
+    employeeCounts.set(employee.department_id, current);
+  }
+
+  return (departmentsResult.data || []).map((department) => ({
+    ...department,
+    employee_count:
+      employeeCounts.get(department.id)?.employeeCount || 0,
+    active_employee_count:
+      employeeCounts.get(department.id)?.activeEmployeeCount || 0,
+  }));
 }
 
 export async function createDepartment(name) {
   const cleanedName = name.trim();
 
-  const { data, error } = await supabase
-    .from("departments")
-    .insert({
-      name: cleanedName,
-      is_active: true,
-    })
-    .select("id, name, is_active, created_at");
+  if (!cleanedName) {
+    throw new Error("Department name is required.");
+  }
+
+  const { data, error } = await supabase.rpc("admin_create_department", {
+    p_name: cleanedName,
+  });
 
   if (error) throw error;
+  if (!data) throw new Error("Department was not created.");
 
-  return (
-    data?.[0] || {
-      id: crypto.randomUUID(),
-      name: cleanedName,
-      is_active: true,
-      created_at: new Date().toISOString(),
-    }
-  );
+  return {
+    ...data,
+    employee_count: 0,
+    active_employee_count: 0,
+  };
 }
 
 export async function updateDepartment(departmentId, payload) {
   const cleanedName = payload.name.trim();
 
-  const { error } = await supabase
-    .from("departments")
-    .update({
-      name: cleanedName,
-      is_active: payload.isActive,
-    })
-    .eq("id", departmentId);
+  if (!cleanedName) {
+    throw new Error("Department name is required.");
+  }
+
+  const { data, error } = await supabase.rpc("admin_update_department", {
+    p_department_id: departmentId,
+    p_name: cleanedName,
+    p_is_active: payload.isActive,
+  });
 
   if (error) throw error;
+  if (!data) throw new Error("Department could not be updated.");
 
-  return {
-    id: departmentId,
-    name: cleanedName,
-    is_active: payload.isActive,
-  };
+  return data;
+}
+
+async function setDepartmentActive(departmentId, isActive) {
+  const { data: department, error: departmentError } = await supabase
+    .from("departments")
+    .select("id, name")
+    .eq("id", departmentId)
+    .maybeSingle();
+
+  if (departmentError) throw departmentError;
+  if (!department) throw new Error("Department was not found.");
+
+  return updateDepartment(departmentId, {
+    name: department.name,
+    isActive,
+  });
 }
 
 export async function deactivateDepartment(departmentId) {
-  const { error } = await supabase
-    .from("departments")
-    .update({ is_active: false })
-    .eq("id", departmentId);
-
-  if (error) throw error;
-
-  return {
-    id: departmentId,
-    is_active: false,
-  };
+  return setDepartmentActive(departmentId, false);
 }
 
 export async function reactivateDepartment(departmentId) {
-  const { error } = await supabase
-    .from("departments")
-    .update({ is_active: true })
-    .eq("id", departmentId);
-
-  if (error) throw error;
-
-  return {
-    id: departmentId,
-    is_active: true,
-  };
+  return setDepartmentActive(departmentId, true);
 }

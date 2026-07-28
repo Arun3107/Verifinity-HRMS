@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -13,11 +13,14 @@ import { getEmployees } from "../services/employeeService";
 
 export default function EmployeeListPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [employees, setEmployees] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [onboardingFilter, setOnboardingFilter] = useState("all");
-  const [viewMode, setViewMode] = useState("all");
+  const [viewMode, setViewMode] = useState(
+    searchParams.get("view") === "pending" ? "pending" : "all",
+  );
 
   useEffect(() => {
     async function loadEmployees() {
