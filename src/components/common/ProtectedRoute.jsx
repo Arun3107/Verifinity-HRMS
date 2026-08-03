@@ -1,11 +1,12 @@
 import { Navigate } from "react-router-dom";
+import { PageSkeleton } from "./LoadingSkeleton";
 import { useAuth } from "../../hooks/useAuth";
 
 export default function ProtectedRoute({ children, allowedRoles }) {
   const { loading, isLoggedIn, profile, role } = useAuth();
 
   if (loading) {
-    return <div style={{ padding: 24 }}>Loading...</div>;
+    return <PageSkeleton />;
   }
 
   if (!isLoggedIn) {

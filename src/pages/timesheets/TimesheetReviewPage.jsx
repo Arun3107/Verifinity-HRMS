@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
@@ -143,7 +144,7 @@ function AuditModal({ entry, onClose }) {
         </div>
 
         {loading ? (
-          <div style={{ padding: 24, color: "#64748b" }}>Loading audit...</div>
+          <SectionSkeleton rows={4} compact />
         ) : errorText ? (
           <div style={{ marginTop: 14, color: "#b91c1c" }}>{errorText}</div>
         ) : rows.length === 0 ? (
@@ -637,9 +638,7 @@ export default function TimesheetReviewPage() {
               </Badge>
             </div>
             {loading ? (
-              <div style={{ padding: 30, textAlign: "center", color: "#64748b" }}>
-                Loading timesheets...
-              </div>
+              <SectionSkeleton rows={6} />
             ) : filteredWeeks.length === 0 ? (
               <div style={{ padding: 30, textAlign: "center", color: "#64748b" }}>
                 No timesheet weeks match these filters.

@@ -36,6 +36,10 @@ import { tableCellStyle } from "../../components/leave/leaveStyles";
 import EmployeeAssetsTab from "../../components/profile/EmployeeAssetsTab";
 import SelectField from "../../components/common/SelectField";
 import {
+  PageSkeleton,
+  SectionSkeleton,
+} from "../../components/common/LoadingSkeleton";
+import {
   formatLeaveDate,
   formatLeaveDays,
   formatLeaveYear,
@@ -328,7 +332,7 @@ export default function EmployeeDetailsPage() {
     loadEmployee();
   }, [id]);
 
-  if (loading) return <div>Loading employee...</div>;
+  if (loading) return <PageSkeleton />;
 
   if (errorText && !employee) {
     return <div style={{ color: "red" }}>{errorText}</div>;
@@ -1517,7 +1521,7 @@ export default function EmployeeDetailsPage() {
             </div>
 
             {leaveLoading ? (
-              <div style={{ color: "#64748b" }}>Loading leave balances...</div>
+              <SectionSkeleton rows={3} compact />
             ) : leaveBalances.length === 0 ? (
               <div
                 style={{
@@ -1618,7 +1622,7 @@ export default function EmployeeDetailsPage() {
 
           <DetailCard title={`Leave History (${leaveRequests.length})`}>
             {leaveLoading ? (
-              <div style={{ color: "#64748b" }}>Loading leave history...</div>
+              <SectionSkeleton rows={4} compact />
             ) : (
               <LeaveTable
                 headers={[
@@ -1724,7 +1728,7 @@ export default function EmployeeDetailsPage() {
             </div>
           </div>
           {documentsLoading ? (
-            <div style={{ color: "#64748b" }}>Loading documents...</div>
+            <SectionSkeleton rows={3} compact />
           ) : documents.length === 0 ? (
             <div
               style={{

@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../common/SelectField";
+import { SectionSkeleton } from "../common/LoadingSkeleton";
 import {
   DEFAULT_ASSET_TYPES,
   getMyAssets,
@@ -406,7 +407,7 @@ export default function EmployeeAssetsTab({ employeeId, readOnly = false }) {
       </div>
 
       {loading ? (
-        <div style={{ padding: 18, color: "#64748b" }}>Loading assets...</div>
+        <SectionSkeleton rows={3} compact />
       ) : assets.length === 0 ? (
         <div
           style={{

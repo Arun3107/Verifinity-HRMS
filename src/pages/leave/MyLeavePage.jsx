@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import { PageSkeleton } from "../../components/common/LoadingSkeleton";
 import {
   cancelLeaveRequest,
   createLeaveRequest,
@@ -584,7 +585,7 @@ export default function MyLeavePage() {
   }
 
   if (loading) {
-    return <div style={{ color: "#64748b" }}>Loading leave details...</div>;
+    return <PageSkeleton />;
   }
 
   const minimumEndDate = form.start_date || undefined;

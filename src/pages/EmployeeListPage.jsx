@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import SelectField from "../components/common/SelectField";
+import { TableSkeletonRows } from "../components/common/LoadingSkeleton";
 import { LeavePage } from "../components/leave/LeaveManagementUI";
 import { getEmployees } from "../services/employeeService";
 
@@ -472,11 +473,7 @@ export default function EmployeeListPage() {
 
           <tbody>
             {loading ? (
-              <tr>
-                <td colSpan="7" style={{ padding: 24, color: "#64748b" }}>
-                  Loading employees...
-                </td>
-              </tr>
+              <TableSkeletonRows rows={6} columns={7} />
             ) : filtered.length === 0 ? (
               <tr>
                 <td

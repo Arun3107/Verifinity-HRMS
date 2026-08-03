@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import {
   LeaveAlert,
   LeavePage,
@@ -681,9 +682,7 @@ export default function ReportsPage() {
         </div>
 
         {loading ? (
-          <div style={{ padding: 24, color: "#64748b" }}>
-            Loading report...
-          </div>
+          <SectionSkeleton rows={6} />
         ) : activeReport === "timesheet" ? (
           <TimesheetReportTable rows={filteredRows} />
         ) : (

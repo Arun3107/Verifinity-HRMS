@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
+import { PageSkeleton } from "../../components/common/LoadingSkeleton";
 import { signInWithGoogle } from "../../services/authService";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -9,7 +10,11 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   if (authLoading) {
-    return <div style={{ padding: 24 }}>Loading...</div>;
+    return (
+      <div style={{ width: "100%", padding: 24, boxSizing: "border-box" }}>
+        <PageSkeleton cards={2} rows={3} />
+      </div>
+    );
   }
 
   if (user && profile) {

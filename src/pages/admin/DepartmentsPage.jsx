@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import { TableSkeletonRows } from "../../components/common/LoadingSkeleton";
 import {
   createDepartment,
   deactivateDepartment,
@@ -748,11 +749,7 @@ export default function DepartmentsPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan="5" style={{ padding: 24, color: "#64748b" }}>
-                    Loading departments from Supabase...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={5} columns={5} />
               ) : filteredDepartments.length === 0 ? (
                 <tr>
                   <td

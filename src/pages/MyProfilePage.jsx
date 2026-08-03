@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import SelectField from "../components/common/SelectField";
+import { PageSkeleton } from "../components/common/LoadingSkeleton";
 import EmployeeAssetsTab from "../components/profile/EmployeeAssetsTab";
 import { useAuth } from "../hooks/useAuth";
 import {
@@ -412,7 +413,7 @@ export default function MyProfilePage() {
   }
 
   if (loading) {
-    return <div style={{ color: "#64748b" }}>Loading profile...</div>;
+    return <PageSkeleton />;
   }
 
   const initials = (profile?.full_name || "User")

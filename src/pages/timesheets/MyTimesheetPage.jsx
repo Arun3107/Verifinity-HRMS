@@ -9,6 +9,7 @@ import {
   RefreshCcw,
   Settings2,
 } from "lucide-react";
+import { TableSkeletonRows } from "../../components/common/LoadingSkeleton";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
 import {
@@ -592,14 +593,7 @@ export default function MyTimesheetPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    style={{ padding: 28, textAlign: "center", color: "#64748b" }}
-                  >
-                    Loading timesheet...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={7} columns={8} />
               ) : (
                 (week?.entries || []).map((entry) => {
                   const canEditDate =

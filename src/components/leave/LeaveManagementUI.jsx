@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { PageSkeleton } from "../common/LoadingSkeleton";
 import { tableCellStyle } from "./leaveStyles";
 
 const buttonStyles = {
@@ -449,6 +450,6 @@ export function MetricCard({ label, value, icon: Icon, color = "#2563eb" }) {
   );
 }
 
-export function LoadingText({ children }) {
-  return <div style={{ color: "#64748b" }}>{children}</div>;
+export function LoadingText() {
+  return <PageSkeleton />;
 }

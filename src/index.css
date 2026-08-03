@@ -62,6 +62,21 @@ body {
   overflow-x: hidden;
 }
 
+@keyframes verifinity-skeleton {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verifinity-skeleton {
+    animation: none !important;
+  }
+}
+
 input,
 select,
 textarea {
