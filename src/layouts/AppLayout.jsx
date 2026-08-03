@@ -1,6 +1,5 @@
 import { Outlet } from "react-router-dom";
 import Sidebar from "../components/common/Sidebar";
-import Topbar from "../components/common/Topbar";
 
 export default function AppLayout() {
   return (
@@ -9,7 +8,7 @@ export default function AppLayout() {
         display: "flex",
         height: "100vh",
         width: "100vw",
-        background: "#f8fafc",
+        background: "#ffffff",
         overflow: "hidden",
       }}
     >
@@ -25,8 +24,6 @@ export default function AppLayout() {
           overflow: "hidden",
         }}
       >
-        <Topbar />
-
         <main
           style={{
             flex: 1,

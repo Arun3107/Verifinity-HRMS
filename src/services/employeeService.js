@@ -19,6 +19,60 @@ const ALLOWED_ONBOARDING_DOCUMENT_TYPES = new Set([
   "image/png",
 ]);
 
+async function getActiveProfileChange(employeeId) {
+  const { data, error } = await supabase
+    .from("employee_profile_change_requests")
+    .select("id, payload, status, submitted_at, review_comments")
+    .eq("employee_id", employeeId)
+    .in("status", ["pending", "changes_requested"])
+    .order("submitted_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  return data;
+}
+
+function mergePendingProfileChange(profile, payroll, changeRequest) {
+  const payload = changeRequest?.payload;
+
+  if (!payload) {
+    return { profile, payroll, pendingChange: null };
+  }
+
+  return {
+    profile: {
+      ...profile,
+      phone: payload.phone ?? profile.phone,
+    },
+    payroll: {
+      ...(payroll || {}),
+      bank_account_number: payload.bank_account_number ?? "",
+      bank_ifsc: payload.bank_ifsc ?? "",
+      bank_name: payload.bank_name ?? "",
+      pan_number: payload.pan_number ?? "",
+      aadhaar_number: payload.aadhaar_number ?? "",
+      uan_number: payload.uan_number ?? "",
+      pf_number: payload.pf_number ?? "",
+      date_of_birth: payload.date_of_birth ?? "",
+      gender: payload.gender ?? "",
+      earlier_epf_member: payload.earlier_epf_member ?? "",
+      earlier_eps_member: payload.earlier_eps_member ?? "",
+      previous_epf_account_number:
+        payload.previous_epf_account_number ?? "",
+      father_spouse_name: payload.father_spouse_name ?? "",
+      marital_status: payload.marital_status ?? "",
+      pf_declaration_agreed: Boolean(payload.pf_declaration_agreed),
+      personal_email: payload.personal_email ?? "",
+      emergency_contact_name: payload.emergency_contact_name ?? "",
+      emergency_contact_phone: payload.emergency_contact_phone ?? "",
+      address: payload.address ?? "",
+    },
+    pendingChange: changeRequest,
+  };
+}
+
 export async function getEmployees() {
   const { data, error } = await supabase
     .from("profiles")
@@ -189,11 +243,19 @@ export async function getEmployeeById(employeeId) {
 
   if (payrollError) throw payrollError;
 
+  const pendingChange = await getActiveProfileChange(employeeId);
+  const merged = mergePendingProfileChange(
+    profile,
+    payrollDetails,
+    pendingChange,
+  );
+
   return {
-    ...profile,
+    ...merged.profile,
     departments: department,
     manager,
-    payroll_details: payrollDetails,
+    payroll_details: merged.payroll,
+    pending_change: merged.pendingChange,
   };
 }
 
@@ -282,13 +344,17 @@ export async function getMyProfileBundle(userId) {
 
   if (payrollError) throw payrollError;
 
+  const pendingChange = await getActiveProfileChange(userId);
+  const merged = mergePendingProfileChange(profile, payroll, pendingChange);
+
   return {
     profile: {
-      ...profile,
+      ...merged.profile,
       departments: department,
       manager,
     },
-    payroll,
+    payroll: merged.payroll,
+    pendingChange: merged.pendingChange,
   };
 }
 
@@ -322,14 +388,29 @@ export async function submitMyProfile(_userId, payload) {
   return data;
 }
 
+export async function submitMyRelatedProfileChanges(section) {
+  const { data, error } = await supabase.rpc(
+    "submit_employee_related_changes_for_review",
+    {
+      p_section: section,
+    },
+  );
+
+  if (error) throw error;
+
+  return data;
+}
+
 export async function getMyDocuments(userId) {
   const { data, error } = await supabase
     .from("employee_documents")
     .select(
-      "id, document_type, file_name, file_path, uploaded_at, notes, is_current",
+      "id, document_type, file_name, file_path, uploaded_at, notes, is_current, review_status",
     )
     .eq("employee_id", userId)
-    .eq("is_current", true)
+    .or(
+      "is_current.eq.true,review_status.in.(pending,changes_requested)",
+    )
     .order("uploaded_at", { ascending: false });
 
   if (error) throw error;
@@ -393,11 +474,14 @@ export async function getEmployeeDocuments(employeeId) {
       storage_bucket,
       uploaded_at,
       notes,
-      is_current
+      is_current,
+      review_status
     `,
     )
     .eq("employee_id", employeeId)
-    .eq("is_current", true)
+    .or(
+      "is_current.eq.true,review_status.in.(pending,changes_requested)",
+    )
     .order("uploaded_at", { ascending: false });
 
   if (error) throw error;

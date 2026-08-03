@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, CalendarDays, IdCard, Save, UserPlus } from "lucide-react";
+import SelectField from "../../components/common/SelectField";
 import {
   createEmployeeProfile,
   getDepartments,
@@ -254,7 +255,7 @@ export default function EmployeeCreatePage() {
 
           <div>
             <label style={labelStyle}>Department</label>
-            <select
+            <SelectField
               style={inputStyle}
               value={form.departmentId}
               onChange={(event) =>
@@ -267,7 +268,7 @@ export default function EmployeeCreatePage() {
                   {department.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
 
           <div>
@@ -284,7 +285,7 @@ export default function EmployeeCreatePage() {
 
           <div>
             <label style={labelStyle}>Reporting Manager</label>
-            <select
+            <SelectField
               style={inputStyle}
               value={form.managerId}
               onChange={(event) => updateField("managerId", event.target.value)}
@@ -296,7 +297,7 @@ export default function EmployeeCreatePage() {
                   {manager.designation || manager.verifinity_email}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </div>
 
           <div>
@@ -336,7 +337,7 @@ export default function EmployeeCreatePage() {
 
           <div>
             <label style={labelStyle}>Role</label>
-            <select
+            <SelectField
               style={inputStyle}
               value={form.role}
               onChange={(event) => updateField("role", event.target.value)}
@@ -346,7 +347,7 @@ export default function EmployeeCreatePage() {
               <option value="admin">Admin</option>
               <option value="hr">HR</option>
               <option value="payroll">Payroll</option>
-            </select>
+            </SelectField>
           </div>
         </div>
 

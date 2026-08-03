@@ -9,6 +9,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import SelectField from "../../components/common/SelectField";
 import {
   approveLeaveRequest,
   createLeaveRequestForEmployee,
@@ -326,7 +327,7 @@ export default function ManagerLeavePage() {
           <form onSubmit={handleAdminLeaveSubmit}>
             <FormGrid minWidth={210}>
               <LeaveField label="Employee" required>
-                <select
+                <SelectField
                   name="employee_id"
                   value={adminLeaveForm.employee_id}
                   onChange={handleAdminLeaveChange}
@@ -346,11 +347,11 @@ export default function ManagerLeavePage() {
                         : ""}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </LeaveField>
 
               <LeaveField label="Leave Type" required>
-                <select
+                <SelectField
                   name="leave_type_id"
                   value={adminLeaveForm.leave_type_id}
                   onChange={handleAdminLeaveChange}
@@ -363,7 +364,7 @@ export default function ManagerLeavePage() {
                       {leaveType.name}
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </LeaveField>
 
               <LeaveField label="Start Date" required>

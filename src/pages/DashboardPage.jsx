@@ -577,7 +577,6 @@ export default function DashboardPage({ dashboardType = "employee" }) {
     <div
       style={{
         width: "100%",
-        maxWidth: 1320,
         minWidth: 0,
         paddingBottom: 28,
       }}

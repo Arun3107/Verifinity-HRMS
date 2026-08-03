@@ -25,7 +25,6 @@ export function LeavePage({ icon: Icon, title, description, headerContent, child
     <div
       style={{
         width: "100%",
-        maxWidth: 1320,
         minWidth: 0,
         paddingBottom: 32,
         boxSizing: "border-box",

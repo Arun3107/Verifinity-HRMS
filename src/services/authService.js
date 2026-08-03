@@ -12,11 +12,3 @@ export async function signInWithGoogle() {
 export async function signOut() {
   return await supabase.auth.signOut();
 }
-
-export async function getCurrentSession() {
-  return await supabase.auth.getSession();
-}
-
-export async function getCurrentUser() {
-  return await supabase.auth.getUser();
-}

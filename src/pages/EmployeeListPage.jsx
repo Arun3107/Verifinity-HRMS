@@ -9,6 +9,8 @@ import {
   Clock,
   CheckCircle2,
 } from "lucide-react";
+import SelectField from "../components/common/SelectField";
+import { LeavePage } from "../components/leave/LeaveManagementUI";
 import { getEmployees } from "../services/employeeService";
 
 export default function EmployeeListPage() {
@@ -132,64 +134,33 @@ export default function EmployeeListPage() {
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 20,
-        }}
-      >
-        <div>
-          <p
-            style={{
-              margin: "0 0 6px",
-              color: "#2563eb",
-              fontSize: 12,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-            }}
-          >
-            Admin Portal
-          </p>
-          <h1
-            style={{
-              margin: 0,
-              color: "#0f172a",
-              fontSize: 30,
-              lineHeight: 1.1,
-              letterSpacing: "-0.03em",
-            }}
-          >
-            Employees
-          </h1>
-          <p style={{ margin: "8px 0 0", color: "#64748b", fontSize: 15 }}>
-            Manage employee records, onboarding status, and profile reviews.
-          </p>
-        </div>
-
+    <LeavePage
+      icon={Users}
+      title="Employees"
+      description="Manage employee records, onboarding status, and profile reviews."
+      headerContent={
         <button
+          type="button"
           onClick={() => navigate("/employees/new")}
           style={{
             display: "inline-flex",
             alignItems: "center",
             gap: 8,
-            background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
-            color: "white",
-            border: "none",
+            background: "#ffffff",
+            color: "#1d4ed8",
+            border: "1px solid rgba(255,255,255,0.28)",
             borderRadius: 12,
             padding: "11px 16px",
             cursor: "pointer",
-            fontWeight: 700,
-            boxShadow: "0 10px 22px rgba(37, 99, 235, 0.22)",
+            fontWeight: 850,
+            boxShadow: "0 12px 28px rgba(15,23,42,0.16)",
           }}
         >
           <Plus size={18} />
           Add Employee
         </button>
-      </div>
+      }
+    >
 
       <div
         style={{
@@ -200,6 +171,8 @@ export default function EmployeeListPage() {
           borderRadius: 14,
           border: "1px solid #e2e8f0",
           background: "#ffffff",
+          marginBottom: 16,
+          boxShadow: "0 8px 24px rgba(15,23,42,0.05)",
         }}
       >
         {[
@@ -220,11 +193,13 @@ export default function EmployeeListPage() {
                 setOnboardingFilter("all");
               }}
               style={{
-                border: 0,
+                border: isActive
+                  ? "1px solid #bfdbfe"
+                  : "1px solid transparent",
                 borderRadius: 10,
                 padding: "10px 14px",
-                background: isActive ? "#2563eb" : "transparent",
-                color: isActive ? "#ffffff" : "#475569",
+                background: isActive ? "#eff6ff" : "transparent",
+                color: isActive ? "#1d4ed8" : "#475569",
                 fontWeight: 800,
                 cursor: "pointer",
               }}
@@ -238,8 +213,10 @@ export default function EmployeeListPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: 14,
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
+          gap: 11,
+          marginBottom: 16,
         }}
       >
         {statCards.map((card) => {
@@ -250,10 +227,10 @@ export default function EmployeeListPage() {
               key={card.label}
               style={{
                 background: "white",
-                border: "1px solid #e5e7eb",
-                borderRadius: 18,
-                padding: 18,
-                boxShadow: "0 12px 30px rgba(15, 23, 42, 0.04)",
+                border: "1px solid #e2e8f0",
+                borderRadius: 16,
+                padding: 15,
+                boxShadow: "0 8px 24px rgba(15,23,42,0.045)",
               }}
             >
               <div
@@ -269,7 +246,7 @@ export default function EmployeeListPage() {
                     style={{
                       margin: 0,
                       color: "#64748b",
-                      fontSize: 13,
+                      fontSize: 11,
                       fontWeight: 700,
                     }}
                   >
@@ -279,8 +256,8 @@ export default function EmployeeListPage() {
                     style={{
                       margin: "8px 0 0",
                       color: "#0f172a",
-                      fontSize: 28,
-                      fontWeight: 800,
+                      fontSize: 23,
+                      fontWeight: 900,
                       letterSpacing: "-0.03em",
                     }}
                   >
@@ -290,9 +267,9 @@ export default function EmployeeListPage() {
 
                 <div
                   style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 14,
+                    width: 40,
+                    height: 40,
+                    borderRadius: 11,
                     background: card.bg,
                     color: card.tone,
                     display: "grid",
@@ -310,12 +287,43 @@ export default function EmployeeListPage() {
       <div
         style={{
           background: "white",
-          padding: 16,
-          borderRadius: 18,
-          border: "1px solid #e5e7eb",
-          boxShadow: "0 12px 30px rgba(15, 23, 42, 0.04)",
+          padding: 18,
+          borderRadius: 20,
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 12px 32px rgba(15,23,42,0.06)",
+          marginBottom: 16,
         }}
       >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 11,
+            marginBottom: 14,
+          }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              display: "grid",
+              placeItems: "center",
+              borderRadius: 11,
+              background: "#eff6ff",
+              color: "#2563eb",
+            }}
+          >
+            <Search size={18} />
+          </div>
+          <div>
+            <div style={{ color: "#0f172a", fontSize: 14, fontWeight: 900 }}>
+              Employee Filters
+            </div>
+            <div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>
+              Search the directory or filter by onboarding status.
+            </div>
+          </div>
+        </div>
         <div
           style={{
             display: "flex",
@@ -353,9 +361,10 @@ export default function EmployeeListPage() {
             />
           </div>
 
-          <select
+          <SelectField
             value={onboardingFilter}
             onChange={(e) => setOnboardingFilter(e.target.value)}
+            wrapperStyle={{ width: 220, flex: "0 0 auto" }}
             style={{
               border: "1px solid #e5e7eb",
               borderRadius: 12,
@@ -372,26 +381,74 @@ export default function EmployeeListPage() {
             <option value="changes_requested">Changes Requested</option>
             <option value="approved">Approved</option>
             <option value="rejected">Rejected</option>
-          </select>
+          </SelectField>
         </div>
       </div>
 
       <div
         style={{
           background: "white",
-          borderRadius: 18,
+          borderRadius: 20,
           overflow: "hidden",
-          border: "1px solid #e5e7eb",
-          boxShadow: "0 12px 30px rgba(15, 23, 42, 0.04)",
+          border: "1px solid #e2e8f0",
+          boxShadow: "0 12px 32px rgba(15,23,42,0.06)",
         }}
       >
-        <table
+        <div
           style={{
-            width: "100%",
-            borderCollapse: "collapse",
-            fontSize: 14,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            padding: "17px 18px",
+            borderBottom: "1px solid #e2e8f0",
           }}
         >
+          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                display: "grid",
+                placeItems: "center",
+                borderRadius: 11,
+                background: "#eff6ff",
+                color: "#2563eb",
+              }}
+            >
+              <Users size={18} />
+            </div>
+            <div>
+              <div style={{ color: "#0f172a", fontSize: 14, fontWeight: 900 }}>
+                Employee Directory
+              </div>
+              <div style={{ marginTop: 3, color: "#64748b", fontSize: 11 }}>
+                Open an employee record to view or update details.
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              padding: "5px 9px",
+              borderRadius: 999,
+              background: "#eff6ff",
+              color: "#1d4ed8",
+              fontSize: 11,
+              fontWeight: 850,
+            }}
+          >
+            {filtered.length} record{filtered.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table
+            style={{
+              width: "100%",
+              minWidth: 980,
+              borderCollapse: "collapse",
+              fontSize: 13,
+            }}
+          >
           <thead>
             <tr
               style={{
@@ -517,8 +574,9 @@ export default function EmployeeListPage() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
-    </div>
+    </LeavePage>
   );
 }

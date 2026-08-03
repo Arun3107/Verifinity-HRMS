@@ -19,94 +19,27 @@ function getMonthRange(monthKey) {
   };
 }
 
-function isLopLeaveType(leaveType) {
-  const code = (leaveType?.code || "").toLowerCase().replaceAll("-", "_");
-  const name = (leaveType?.name || "").toLowerCase();
-
-  return (
-    ["lop", "loss_of_pay", "leave_without_pay", "unpaid_leave"].includes(
-      code,
-    ) ||
-    name.includes("loss of pay") ||
-    name === "lop" ||
-    leaveType?.is_paid === false
-  );
-}
-
-function calculateRequestDaysInMonth(request, monthStart, monthEnd, holidays) {
-  const requestStart = parseDateOnly(request.start_date);
-  const requestEnd = parseDateOnly(request.end_date);
-
-  if (!requestStart || !requestEnd) return 0;
-
-  if (requestStart >= monthStart && requestEnd <= monthEnd) {
-    return Number(request.calculated_days || 0);
-  }
-
-  const rangeStart = requestStart > monthStart ? requestStart : monthStart;
-  const rangeEnd = requestEnd < monthEnd ? requestEnd : monthEnd;
-
-  if (rangeStart > rangeEnd) return 0;
-
-  let days = 0;
-
-  for (
-    let date = new Date(rangeStart);
-    date <= rangeEnd;
-    date.setDate(date.getDate() + 1)
-  ) {
-    const dayOfWeek = date.getDay();
-    const dateKey = getLocalDateKey(date);
-
-    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidays.has(dateKey)) {
-      days += 1;
-    }
-  }
-
-  if (request.is_half_day) {
-    const halfDayDate = parseDateOnly(
-      request.half_day_date || request.start_date,
-    );
-    const halfDayKey = halfDayDate ? getLocalDateKey(halfDayDate) : null;
-
-    if (
-      halfDayDate &&
-      halfDayDate >= rangeStart &&
-      halfDayDate <= rangeEnd &&
-      halfDayDate.getDay() !== 0 &&
-      halfDayDate.getDay() !== 6 &&
-      !holidays.has(halfDayKey)
-    ) {
-      days = Math.max(days - 0.5, 0);
-    }
-  }
-
-  return days;
-}
-
-function aggregateEmployeeDays(requests, departments, predicate = () => true) {
+function aggregateEmployeeDays(requests, predicate = () => true) {
   const rows = new Map();
 
   for (const request of requests) {
     if (!predicate(request)) continue;
 
-    const employee = request.employee;
-    const days = Number(request.month_days || 0);
+    const days = Number(request.days || 0);
 
-    if (!employee?.id || days <= 0) continue;
+    if (!request.employee_id || days <= 0) continue;
 
-    const department = departments.get(employee.department_id);
-    const current = rows.get(employee.id) || {
-      employeeId: employee.id,
-      employeeCode: employee.employee_code || "-",
-      employeeName: employee.full_name || "Unknown employee",
-      departmentId: employee.department_id || "",
-      departmentName: department?.name || "Unassigned",
+    const current = rows.get(request.employee_id) || {
+      employeeId: request.employee_id,
+      employeeCode: request.employee_code || "-",
+      employeeName: request.employee_name || "Unknown employee",
+      departmentId: request.department_id || "",
+      departmentName: request.department_name || "Unassigned",
       days: 0,
     };
 
     current.days += days;
-    rows.set(employee.id, current);
+    rows.set(request.employee_id, current);
   }
 
   return [...rows.values()]
@@ -122,81 +55,126 @@ function aggregateEmployeeDays(requests, departments, predicate = () => true) {
 }
 
 export async function getMonthlyLeaveReports(monthKey) {
-  const { start, end, startDate, endDate } = getMonthRange(monthKey);
+  const { startDate, endDate } = getMonthRange(monthKey);
+  const { data, error } = await supabase.rpc("get_monthly_leave_report", {
+    p_start_date: startDate,
+    p_end_date: endDate,
+  });
 
-  const [requestsResult, holidaysResult] = await Promise.all([
-    supabase
-      .from("leave_requests")
-      .select(
-        `
+  if (error) throw error;
+
+  const requests = data || [];
+
+  return {
+    leaveTaken: aggregateEmployeeDays(requests),
+    lop: aggregateEmployeeDays(requests, (request) => request.is_lop),
+  };
+}
+
+function formatTimesheetTime(value, timezone) {
+  if (!value) return "";
+
+  return new Intl.DateTimeFormat("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: timezone || "UTC",
+  }).format(new Date(value));
+}
+
+export async function getTimesheetReport(startDate, endDate) {
+  if (!startDate || !endDate || endDate < startDate) {
+    throw new Error("Select a valid timesheet report date range.");
+  }
+
+  const { data: entries, error } = await supabase
+    .from("timesheet_entries")
+    .select(
+      `
+      id,
+      work_date,
+      working_timezone,
+      actual_login_at,
+      actual_logout_at,
+      hours_worked,
+      day_status,
+      employee_remarks,
+      edit_reason,
+      manually_modified,
+      employee:profiles!timesheet_entries_employee_id_fkey (
         id,
-        start_date,
-        end_date,
-        calculated_days,
-        is_half_day,
-        half_day_date,
-        employee:profiles!leave_requests_employee_id_fkey (
-          id,
-          employee_code,
-          full_name,
-          department_id
-        ),
-        leave_type:leave_types (
-          id,
-          code,
-          name,
-          is_paid,
-          deducts_balance
-        )
-      `,
+        employee_code,
+        full_name,
+        department_id
+      ),
+      week:timesheet_weeks!timesheet_entries_week_id_fkey (
+        week_start,
+        week_end,
+        status
+      ),
+      leave_type:leave_types (
+        name
       )
-      .eq("status", "approved")
-      .lte("start_date", endDate)
-      .gte("end_date", startDate),
-    supabase
-      .from("holiday_calendar")
-      .select("holiday_date")
-      .eq("is_active", true)
-      .gte("holiday_date", startDate)
-      .lte("holiday_date", endDate),
-  ]);
+    `,
+    )
+    .gte("work_date", startDate)
+    .lte("work_date", endDate)
+    .order("work_date")
+    .order("employee_id");
 
-  if (requestsResult.error) throw requestsResult.error;
-  if (holidaysResult.error) throw holidaysResult.error;
+  if (error) throw error;
 
-  const holidays = new Set(
-    (holidaysResult.data || []).map((holiday) => holiday.holiday_date),
-  );
-  const requests = (requestsResult.data || []).map((request) => ({
-    ...request,
-    month_days: calculateRequestDaysInMonth(request, start, end, holidays),
-  }));
   const departmentIds = [
     ...new Set(
-      requests
-        .map((request) => request.employee?.department_id)
+      (entries || [])
+        .map((entry) => entry.employee?.department_id)
         .filter(Boolean),
     ),
   ];
   const departments = new Map();
 
   if (departmentIds.length > 0) {
-    const { data, error } = await supabase
+    const { data, error: departmentError } = await supabase
       .from("departments")
       .select("id, name")
       .in("id", departmentIds);
 
-    if (error) throw error;
+    if (departmentError) throw departmentError;
 
     for (const department of data || []) {
-      departments.set(department.id, department);
+      departments.set(department.id, department.name);
     }
   }
 
-  return {
-    leaveTaken: aggregateEmployeeDays(requests, departments),
-    lop: aggregateEmployeeDays(requests, departments, (request) =>
-      isLopLeaveType(request.leave_type),
+  return (entries || []).map((entry) => ({
+    id: entry.id,
+    employeeId: entry.employee?.id || "",
+    employeeCode: entry.employee?.employee_code || "-",
+    employeeName: entry.employee?.full_name || "Unknown employee",
+    departmentId: entry.employee?.department_id || "",
+    departmentName:
+      departments.get(entry.employee?.department_id) || "Unassigned",
+    weekStart: entry.week?.week_start || "",
+    weekEnd: entry.week?.week_end || "",
+    workDate: entry.work_date,
+    day: new Intl.DateTimeFormat("en-IN", { weekday: "long" }).format(
+      parseDateOnly(entry.work_date),
     ),
-  };
+    timezone: entry.working_timezone,
+    login: formatTimesheetTime(
+      entry.actual_login_at,
+      entry.working_timezone,
+    ),
+    logout: formatTimesheetTime(
+      entry.actual_logout_at,
+      entry.working_timezone,
+    ),
+    hoursWorked: Number(entry.hours_worked || 0),
+    dayStatus: entry.day_status,
+    leaveType: entry.leave_type?.name || "",
+    employeeRemarks: entry.employee_remarks || "",
+    editReason: entry.edit_reason || "",
+    manuallyModified: Boolean(entry.manually_modified),
+    recordStatus: entry.week?.status || "",
+  }));
 }

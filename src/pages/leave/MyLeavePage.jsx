@@ -11,6 +11,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
+import SelectField from "../../components/common/SelectField";
 import {
   cancelLeaveRequest,
   createLeaveRequest,
@@ -592,7 +593,6 @@ export default function MyLeavePage() {
     <div
       style={{
         width: "100%",
-        maxWidth: 1320,
         minWidth: 0,
         paddingBottom: 32,
         boxSizing: "border-box",
@@ -785,7 +785,7 @@ export default function MyLeavePage() {
             }}
           >
             <Field label="Leave Type" required>
-              <select
+              <SelectField
                 name="leave_type_id"
                 value={form.leave_type_id}
                 onChange={handleChange}
@@ -797,7 +797,7 @@ export default function MyLeavePage() {
                     {type.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </Field>
 
             <Field label="Start Date" required>

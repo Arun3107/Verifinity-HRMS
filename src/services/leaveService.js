@@ -148,42 +148,6 @@ export async function revokeLeaveRequest(id, comments = "") {
 }
 
 /**
- * Leave Balances for HR/Admin
- */
-export async function getLeaveBalances(year = getCurrentLeaveYear()) {
-  const { data, error } = await supabase
-    .from("leave_balances")
-    .select(
-      `
-      *,
-      employee:profiles!leave_balances_employee_id_fkey (
-        id,
-        full_name,
-        employee_code,
-        designation,
-        department:departments (
-          id,
-          name
-        )
-      ),
-      leave_type:leave_types (
-        id,
-        code,
-        name,
-        is_paid,
-        deducts_balance
-      )
-    `,
-    )
-    .eq("leave_year", year)
-    .order("created_at");
-
-  if (error) throw error;
-
-  return data || [];
-}
-
-/**
  * Recalculate Leave Balance
  */
 export async function recalculateLeaveBalances(employeeId = null) {
@@ -204,52 +168,6 @@ export async function recalculateLeaveBalances(employeeId = null) {
   if (error) throw error;
 
   return data;
-}
-
-/**
- * Manual Leave Adjustment
- */
-export async function adjustLeaveBalance(payload) {
-  const { data, error } = await supabase
-    .from("leave_adjustments")
-    .insert(payload)
-    .select()
-    .single();
-
-  if (error) throw error;
-
-  return data;
-}
-
-/**
- * Employee Leave Calendar
- */
-export async function getLeaveCalendar(startDate, endDate) {
-  const { data, error } = await supabase
-    .from("leave_requests")
-    .select(
-      `
-      id,
-      start_date,
-      end_date,
-      status,
-      calculated_days,
-      employee:profiles!leave_requests_employee_id_fkey (
-        full_name
-      ),
-      leave_type:leave_types (
-        name
-      )
-    `,
-    )
-    .gte("end_date", startDate)
-    .lte("start_date", endDate)
-    .neq("status", "cancelled")
-    .order("start_date");
-
-  if (error) throw error;
-
-  return data || [];
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import SelectField from "../../components/common/SelectField";
 import {
   createDepartment,
   deactivateDepartment,
@@ -345,7 +346,6 @@ export default function DepartmentsPage() {
     <div
       style={{
         width: "100%",
-        maxWidth: 1320,
         minWidth: 0,
         paddingBottom: 28,
       }}
@@ -687,9 +687,10 @@ export default function DepartmentsPage() {
                 }}
               />
             </label>
-            <select
+            <SelectField
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
+              wrapperStyle={{ width: 180, flex: "0 0 auto" }}
               style={{
                 padding: "10px 11px",
                 border: "1px solid #cbd5e1",
@@ -702,7 +703,7 @@ export default function DepartmentsPage() {
               <option value="all">All statuses</option>
               <option value="active">Active only</option>
               <option value="inactive">Inactive only</option>
-            </select>
+            </SelectField>
           </div>
         </div>
 

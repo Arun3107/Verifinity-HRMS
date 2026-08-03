@@ -13,7 +13,11 @@ export default function LoginPage() {
   }
 
   if (user && profile) {
-    return <Navigate to="/dashboard" replace />;
+    const destination = ["admin", "hr"].includes(profile.role)
+      ? "/admin-dashboard"
+      : "/profile";
+
+    return <Navigate to={destination} replace />;
   }
 
   async function handleLogin() {
@@ -35,7 +39,7 @@ export default function LoginPage() {
         minHeight: "100vh",
         display: "grid",
         placeItems: "center",
-        background: "#f4f6f8",
+        background: "#ffffff",
       }}
     >
       <form

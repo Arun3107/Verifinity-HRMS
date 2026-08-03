@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 
 import AppLayout from "./layouts/AppLayout";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -15,6 +15,8 @@ import ManagerLeavePage from "./pages/leave/ManagerLeavePage";
 import DepartmentsPage from "./pages/admin/DepartmentsPage";
 import HolidayManagementPage from "./pages/admin/HolidayManagementPage";
 import ReportsPage from "./pages/reports/ReportsPage";
+import MyTimesheetPage from "./pages/timesheets/MyTimesheetPage";
+import TimesheetReviewPage from "./pages/timesheets/TimesheetReviewPage";
 
 function App() {
   return (
@@ -29,10 +31,7 @@ function App() {
             </ProtectedRoute>
           }
         >
-          <Route
-            path="/dashboard"
-            element={<DashboardPage dashboardType="employee" />}
-          />
+          <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
           <Route
             path="/admin-dashboard"
             element={
@@ -82,7 +81,24 @@ function App() {
             }
           />
           <Route path="/profile" element={<MyProfilePage />} />
+          <Route path="/timesheets" element={<MyTimesheetPage />} />
           <Route path="/leave" element={<MyLeavePage />} />
+          <Route
+            path="/manager-timesheets"
+            element={
+              <ProtectedRoute allowedRoles={["admin", "hr", "manager"]}>
+                <TimesheetReviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin-timesheets"
+            element={
+              <ProtectedRoute allowedRoles={["admin", "hr"]}>
+                <TimesheetReviewPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/manager-leave"
             element={

@@ -1,24 +1,27 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
-  Laptop,
   Clock,
   CalendarDays,
-  Network,
   Building2,
   BarChart3,
-  Settings,
   ShieldCheck,
   UserRound,
+  LogOut,
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
+import { signOut } from "../../services/authService";
 
 const employeeLinks = [
-  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "My Profile", path: "/profile", icon: UserRound },
-  { label: "My Assets", path: "/assets", icon: Laptop },
   { label: "My Timesheets", path: "/timesheets", icon: Clock },
+  {
+    label: "Team Timesheets",
+    path: "/manager-timesheets",
+    icon: Clock,
+    roles: ["manager"],
+  },
   { label: "My Leave", path: "/leave", icon: CalendarDays },
   {
     label: "Leave Approvals",
@@ -26,7 +29,6 @@ const employeeLinks = [
     icon: ShieldCheck,
     roles: ["manager"],
   },
-  { label: "Organization Tree", path: "/org-tree", icon: Network },
 ];
 
 const adminLinks = [
@@ -50,8 +52,13 @@ const adminLinks = [
     icon: ShieldCheck,
     roles: ["admin", "hr"],
   },
+  {
+    label: "Timesheet Management",
+    path: "/admin-timesheets",
+    icon: Clock,
+    roles: ["admin", "hr"],
+  },
   { label: "Reports", path: "/reports", icon: BarChart3 },
-  { label: "Settings", path: "/settings", icon: Settings },
 ];
 
 const adminRoles = ["admin", "hr"];
@@ -102,8 +109,14 @@ function SidebarSection({ title, children }) {
 }
 
 export default function Sidebar() {
-  const { role } = useAuth();
+  const navigate = useNavigate();
+  const { role, profile } = useAuth();
   const canSeeAdminPortal = adminRoles.includes(role);
+
+  async function handleLogout() {
+    await signOut();
+    navigate("/");
+  }
 
   return (
     <aside
@@ -120,6 +133,7 @@ export default function Sidebar() {
         alignSelf: "flex-start",
         overflowY: "auto",
         flexShrink: 0,
+        boxSizing: "border-box",
       }}
     >
       <div
@@ -138,6 +152,7 @@ export default function Sidebar() {
             width: 250,
             height: 56,
             display: "block",
+            marginLeft: -28,
             objectFit: "cover",
             objectPosition: "center",
           }}
@@ -167,12 +182,57 @@ export default function Sidebar() {
               {adminLinks
                 .filter((item) => !item.roles || item.roles.includes(role))
                 .map((item) => (
-                <SidebarLink key={item.path} item={item} />
+                  <SidebarLink key={item.path} item={item} />
                 ))}
             </nav>
           </SidebarSection>
         </div>
       )}
+
+      <div
+        style={{
+          marginTop: "auto",
+          paddingTop: 18,
+          borderTop: "1px solid rgba(148, 163, 184, 0.2)",
+        }}
+      >
+        <div
+          style={{
+            marginBottom: 10,
+            color: "#94a3b8",
+            fontSize: 12,
+            fontWeight: 700,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+          title={profile?.full_name || ""}
+        >
+          {profile?.full_name || "Signed in"}
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          style={{
+            width: "100%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            padding: "10px 12px",
+            border: "1px solid rgba(148, 163, 184, 0.28)",
+            borderRadius: 10,
+            background: "rgba(255,255,255,0.04)",
+            color: "#e2e8f0",
+            cursor: "pointer",
+            fontSize: 13,
+            fontWeight: 750,
+          }}
+        >
+          <LogOut size={16} />
+          Sign out
+        </button>
+      </div>
     </aside>
   );
 }

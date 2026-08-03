@@ -10,6 +10,7 @@ import {
   FileText,
   Save,
   WalletCards,
+  PackageCheck,
 } from "lucide-react";
 import {
   approveEmployeeOnboarding,
@@ -32,6 +33,8 @@ import {
   LeaveTable,
 } from "../../components/leave/LeaveManagementUI";
 import { tableCellStyle } from "../../components/leave/leaveStyles";
+import EmployeeAssetsTab from "../../components/profile/EmployeeAssetsTab";
+import SelectField from "../../components/common/SelectField";
 import {
   formatLeaveDate,
   formatLeaveDays,
@@ -338,6 +341,7 @@ export default function EmployeeDetailsPage() {
   const tabs = [
     { id: "profile", label: "Employee Profile", icon: UserRound },
     { id: "documents", label: "Documents", icon: FileText },
+    { id: "assets", label: "Assets", icon: PackageCheck },
     { id: "leave", label: "Leave Details", icon: CalendarDays },
   ];
 
@@ -467,7 +471,6 @@ export default function EmployeeDetailsPage() {
     <div
       style={{
         width: "100%",
-        maxWidth: 1320,
         minWidth: 0,
         paddingBottom: 32,
         boxSizing: "border-box",
@@ -1135,7 +1138,7 @@ export default function EmployeeDetailsPage() {
                   >
                     Department
                   </label>
-                  <select
+                  <SelectField
                     value={editForm.departmentId}
                     onChange={(event) =>
                       updateEditField("departmentId", event.target.value)
@@ -1158,7 +1161,7 @@ export default function EmployeeDetailsPage() {
                         {department.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
 
                 <div>
@@ -1205,7 +1208,7 @@ export default function EmployeeDetailsPage() {
                   >
                     Reporting Manager
                   </label>
-                  <select
+                  <SelectField
                     value={editForm.managerId}
                     onChange={(event) =>
                       updateEditField("managerId", event.target.value)
@@ -1230,7 +1233,7 @@ export default function EmployeeDetailsPage() {
                           {manager.full_name} - {manager.verifinity_email}
                         </option>
                       ))}
-                  </select>
+                  </SelectField>
                 </div>
 
                 <div>
@@ -1278,7 +1281,7 @@ export default function EmployeeDetailsPage() {
                   >
                     Employment Status
                   </label>
-                  <select
+                  <SelectField
                     value={editForm.employmentStatus}
                     onChange={(event) =>
                       updateEditField("employmentStatus", event.target.value)
@@ -1299,7 +1302,7 @@ export default function EmployeeDetailsPage() {
                     <option value="probation">Probation</option>
                     <option value="notice_period">Notice Period</option>
                     <option value="inactive">Inactive</option>
-                  </select>
+                  </SelectField>
                 </div>
 
                 <div>
@@ -1314,7 +1317,7 @@ export default function EmployeeDetailsPage() {
                   >
                     Role
                   </label>
-                  <select
+                  <SelectField
                     value={editForm.role}
                     onChange={(event) =>
                       updateEditField("role", event.target.value)
@@ -1336,7 +1339,7 @@ export default function EmployeeDetailsPage() {
                     <option value="hr">HR</option>
                     <option value="payroll">Payroll</option>
                     <option value="admin">Admin</option>
-                  </select>
+                  </SelectField>
                 </div>
 
                 <div>
@@ -1351,7 +1354,7 @@ export default function EmployeeDetailsPage() {
                   >
                     Account Status
                   </label>
-                  <select
+                  <SelectField
                     value={editForm.isActive ? "active" : "inactive"}
                     onChange={(event) =>
                       updateEditField(
@@ -1373,7 +1376,7 @@ export default function EmployeeDetailsPage() {
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
-                  </select>
+                  </SelectField>
                 </div>
               </div>
 
@@ -1489,9 +1492,10 @@ export default function EmployeeDetailsPage() {
               <div style={{ color: "#64748b", fontSize: 13 }}>
                 Entitlement is calculated from leave policy and joining date.
               </div>
-              <select
+              <SelectField
                 value={leaveYear}
                 onChange={(event) => setLeaveYear(Number(event.target.value))}
+                wrapperStyle={{ width: 160, flex: "0 0 auto" }}
                 style={{
                   padding: "9px 12px",
                   border: "1px solid #cbd5e1",
@@ -1509,7 +1513,7 @@ export default function EmployeeDetailsPage() {
                     FY {formatLeaveYear(year)}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
 
             {leaveLoading ? (
@@ -1766,6 +1770,23 @@ export default function EmployeeDetailsPage() {
                       Uploaded:{" "}
                       {new Date(document.uploaded_at).toLocaleDateString()}
                     </div>
+                    <div
+                      style={{
+                        color:
+                          document.review_status === "approved"
+                            ? "#15803d"
+                            : "#1d4ed8",
+                        marginTop: 4,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        textTransform: "capitalize",
+                      }}
+                    >
+                      Review: {(document.review_status || "approved").replaceAll(
+                        "_",
+                        " ",
+                      )}
+                    </div>
                   </div>
 
                   {/* Secure signed URL view action */}
@@ -1791,6 +1812,12 @@ export default function EmployeeDetailsPage() {
               ))}
             </div>
           )}
+        </DetailCard>
+      )}
+
+      {activeTab === "assets" && (
+        <DetailCard title="Employee Assets">
+          <EmployeeAssetsTab employeeId={id} readOnly />
         </DetailCard>
       )}
     </div>

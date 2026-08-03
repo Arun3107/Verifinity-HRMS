@@ -8,14 +8,19 @@ import {
   FileText,
   HeartPulse,
   Landmark,
+  Laptop,
   Mail,
+  Pencil,
   Save,
   UserRound,
 } from "lucide-react";
+import SelectField from "../components/common/SelectField";
+import EmployeeAssetsTab from "../components/profile/EmployeeAssetsTab";
 import { useAuth } from "../hooks/useAuth";
 import {
   getMyProfileBundle,
   submitMyProfile,
+  submitMyRelatedProfileChanges,
   getMyDocuments,
   uploadMyDocument,
   createEmployeeDocumentSignedUrl,
@@ -45,7 +50,17 @@ const labelStyle = {
   letterSpacing: "0.02em",
 };
 
-function SectionCard({ icon: Icon, title, description, children }) {
+function SectionCard({
+  icon: Icon,
+  title,
+  description,
+  tabId,
+  activeTab,
+  action,
+  children,
+}) {
+  if (tabId && activeTab !== tabId) return null;
+
   return (
     <section
       style={{
@@ -79,7 +94,7 @@ function SectionCard({ icon: Icon, title, description, children }) {
           <Icon size={20} />
         </div>
 
-        <div>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <h2
             style={{
               margin: 0,
@@ -104,6 +119,8 @@ function SectionCard({ icon: Icon, title, description, children }) {
             </p>
           )}
         </div>
+
+        {action}
       </div>
 
       {children}
@@ -183,9 +200,20 @@ function Field({ label, required, children }) {
   );
 }
 
+const PROFILE_TABS = [
+  { id: "basic", label: "Basic Details", icon: UserRound },
+  { id: "payroll", label: "Payroll Details", icon: Landmark },
+  { id: "pf", label: "PF Details", icon: BadgeIndianRupee },
+  { id: "emergency", label: "Emergency & Address", icon: HeartPulse },
+  { id: "documents", label: "Documents", icon: FileText },
+  { id: "assets", label: "Assets", icon: Laptop },
+];
+
 export default function MyProfilePage() {
   const { profile: authProfile } = useAuth();
 
+  const [activeTab, setActiveTab] = useState("basic");
+  const [editingTab, setEditingTab] = useState("");
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -320,25 +348,61 @@ export default function MyProfilePage() {
   }
 
   async function handleSubmit(event) {
-    event.preventDefault();
+    event?.preventDefault();
     setErrorText("");
     setSuccessText("");
     setSaving(true);
 
     try {
-      const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
+      const isRelatedSectionChange = ["documents", "assets"].includes(
+        editingTab,
+      );
 
-      if (!requiredDocumentStatus.complete) {
-        throw new Error("Upload PAN, Aadhaar, and cancelled cheque first.");
+      if (!isRelatedSectionChange) {
+        if (!form.phone.trim() || !form.personalEmail.trim()) {
+          setActiveTab("basic");
+          throw new Error("Complete the required Basic Details fields.");
+        }
+
+        if (
+          !form.bankAccountNumber.trim() ||
+          !form.bankIfsc.trim() ||
+          !form.bankName.trim() ||
+          !form.panNumber.trim() ||
+          !form.aadhaarNumber.trim()
+        ) {
+          setActiveTab("payroll");
+          throw new Error("Complete the required Payroll Details fields.");
+        }
+
+        if (
+          !form.emergencyContactName.trim() ||
+          !form.emergencyContactPhone.trim() ||
+          !form.address.trim()
+        ) {
+          setActiveTab("emergency");
+          throw new Error("Complete the required Emergency & Address fields.");
+        }
+
+        const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
+
+        if (!requiredDocumentStatus.complete) {
+          setActiveTab("documents");
+          throw new Error("Upload PAN, Aadhaar, and cancelled cheque first.");
+        }
+
+        await submitMyProfile(authProfile.id, form);
+      } else {
+        await submitMyRelatedProfileChanges(editingTab);
       }
 
-      await submitMyProfile(authProfile.id, form);
       setSuccessText("Profile submitted successfully for HR review.");
       setProfile((current) => ({
         ...current,
         phone: form.phone,
         onboarding_status: "submitted",
       }));
+      setEditingTab("");
     } catch (error) {
       console.error(error);
       setErrorText(error.message);
@@ -367,9 +431,71 @@ export default function MyProfilePage() {
           ? "Approved"
           : "Profile setup pending";
   const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
+  const isReviewLocked = ["approved", "submitted"].includes(
+    onboardingStatus,
+  );
+  const isActiveTabLocked =
+    isReviewLocked && editingTab !== activeTab;
+  const showSubmitButton =
+    !["approved", "submitted"].includes(onboardingStatus) || Boolean(editingTab);
+  const submitDisabled =
+    saving || (!editingTab && !requiredDocumentStatus.complete);
+
+  function getTabEditAction(tabId) {
+    if (onboardingStatus !== "approved") return null;
+
+    if (editingTab === tabId) {
+      return (
+        <span
+          style={{
+            flexShrink: 0,
+            padding: "7px 10px",
+            borderRadius: 999,
+            background: "#eff6ff",
+            color: "#1d4ed8",
+            fontSize: 11,
+            fontWeight: 850,
+          }}
+        >
+          Editing
+        </span>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        disabled={Boolean(editingTab)}
+        onClick={() => {
+          setEditingTab(tabId);
+          setErrorText("");
+          setSuccessText("");
+        }}
+        title={editingTab ? "Submit the current changes first" : undefined}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          flexShrink: 0,
+          padding: "8px 11px",
+          border: "1px solid #bfdbfe",
+          borderRadius: 9,
+          background: "#eff6ff",
+          color: "#1d4ed8",
+          cursor: editingTab ? "not-allowed" : "pointer",
+          opacity: editingTab ? 0.55 : 1,
+          fontSize: 12,
+          fontWeight: 800,
+        }}
+      >
+        <Pencil size={14} />
+        Edit
+      </button>
+    );
+  }
 
   return (
-    <div style={{ maxWidth: 1320 }}>
+    <div style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
       <div
         style={{
           position: "relative",
@@ -497,34 +623,42 @@ export default function MyProfilePage() {
         </div>
       </div>
 
-      <div
-        style={{
-          background:
-            onboardingStatus === "changes_requested" ? "#fff7ed" : "#eff6ff",
-          color:
-            onboardingStatus === "changes_requested" ? "#9a3412" : "#1e40af",
-          border: `1px solid ${
-            onboardingStatus === "changes_requested" ? "#fed7aa" : "#bfdbfe"
-          }`,
-          borderRadius: 14,
-          padding: 14,
-          marginBottom: 18,
-          fontWeight: 700,
-        }}
-      >
-        <div>{onboardingStatusLabel}</div>
-        {onboardingStatus === "submitted" && (
-          <div style={{ marginTop: 5, fontSize: 13, fontWeight: 500 }}>
-            Your account remains active while admin reviews your information.
-          </div>
-        )}
-        {onboardingStatus === "changes_requested" && (
-          <div style={{ marginTop: 5, fontSize: 13, fontWeight: 500 }}>
-            {profile?.onboarding_review_comments ||
-              "Please update the requested details and resubmit."}
-          </div>
-        )}
-      </div>
+      {onboardingStatus !== "approved" && (
+        <div
+          style={{
+            background:
+              onboardingStatus === "changes_requested"
+                ? "#fff7ed"
+                : "#eff6ff",
+            color:
+              onboardingStatus === "changes_requested"
+                ? "#9a3412"
+                : "#1e40af",
+            border: `1px solid ${
+              onboardingStatus === "changes_requested"
+                ? "#fed7aa"
+                : "#bfdbfe"
+            }`,
+            borderRadius: 14,
+            padding: 14,
+            marginBottom: 18,
+            fontWeight: 700,
+          }}
+        >
+          <div>{onboardingStatusLabel}</div>
+          {onboardingStatus === "submitted" && (
+            <div style={{ marginTop: 5, fontSize: 13, fontWeight: 500 }}>
+              Your account remains active while admin reviews your information.
+            </div>
+          )}
+          {onboardingStatus === "changes_requested" && (
+            <div style={{ marginTop: 5, fontSize: 13, fontWeight: 500 }}>
+              {profile?.onboarding_review_comments ||
+                "Please update the requested details and resubmit."}
+            </div>
+          )}
+        </div>
+      )}
 
       {errorText && (
         <div
@@ -566,6 +700,70 @@ export default function MyProfilePage() {
         </div>
       )}
 
+      <div
+        style={{
+          display: "flex",
+          gap: 7,
+          marginBottom: 18,
+          padding: 6,
+          overflowX: "auto",
+          border: "1px solid #e2e8f0",
+          borderRadius: 15,
+          background: "#f1f5f9",
+          scrollbarWidth: "thin",
+        }}
+      >
+        {PROFILE_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          const documentsNeedAttention =
+            tab.id === "documents" && !requiredDocumentStatus.complete;
+
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 7,
+                flex: "0 0 auto",
+                minWidth: 150,
+                padding: "10px 13px",
+                border: isActive
+                  ? "1px solid #bfdbfe"
+                  : "1px solid transparent",
+                borderRadius: 10,
+                background: isActive ? "#ffffff" : "transparent",
+                color: isActive ? "#1d4ed8" : "#64748b",
+                fontSize: 12,
+                fontWeight: 850,
+                cursor: "pointer",
+                boxShadow: isActive
+                  ? "0 3px 10px rgba(15,23,42,0.08)"
+                  : "none",
+              }}
+            >
+              <Icon size={16} />
+              {tab.label}
+              {documentsNeedAttention && (
+                <span
+                  title="Required documents are missing"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: "#dc2626",
+                  }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       <form onSubmit={handleSubmit}>
         <div
           style={{
@@ -575,9 +773,12 @@ export default function MyProfilePage() {
           }}
         >
           <SectionCard
+            tabId="basic"
+            activeTab={activeTab}
             icon={UserRound}
             title="Basic Details"
             description="Core employee details are controlled by HR. You can update your phone number here."
+            action={getTabEditAction("basic")}
           >
             <FormGrid>
               <ReadOnlyField
@@ -609,6 +810,7 @@ export default function MyProfilePage() {
               <Field label="Phone Number" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.phone}
                   onChange={(event) => updateField("phone", event.target.value)}
                   required
@@ -619,6 +821,7 @@ export default function MyProfilePage() {
                 <input
                   type="email"
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.personalEmail}
                   onChange={(event) =>
                     updateField("personalEmail", event.target.value)
@@ -631,6 +834,7 @@ export default function MyProfilePage() {
               <Field label="Date of Birth">
                 <input
                   type="date"
+                  disabled={isActiveTabLocked}
                   style={{
                     ...inputStyle,
                     cursor: "pointer",
@@ -645,8 +849,9 @@ export default function MyProfilePage() {
               </Field>
 
               <Field label="Gender">
-                <select
+                <SelectField
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.gender}
                   onChange={(event) =>
                     updateField("gender", event.target.value)
@@ -656,12 +861,13 @@ export default function MyProfilePage() {
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
-                </select>
+                </SelectField>
               </Field>
 
               <Field label="Father / Spouse Name">
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.fatherSpouseName}
                   onChange={(event) =>
                     updateField("fatherSpouseName", event.target.value)
@@ -670,8 +876,9 @@ export default function MyProfilePage() {
               </Field>
 
               <Field label="Marital Status">
-                <select
+                <SelectField
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.maritalStatus}
                   onChange={(event) =>
                     updateField("maritalStatus", event.target.value)
@@ -682,20 +889,24 @@ export default function MyProfilePage() {
                   <option value="Married">Married</option>
                   <option value="Divorced">Divorced</option>
                   <option value="Widowed">Widowed</option>
-                </select>
+                </SelectField>
               </Field>
             </FormGrid>
           </SectionCard>
 
           <SectionCard
+            tabId="payroll"
+            activeTab={activeTab}
             icon={Landmark}
             title="Payroll Details"
             description="These details help HR and payroll set up your salary account correctly."
+            action={getTabEditAction("payroll")}
           >
             <FormGrid>
               <Field label="Bank Account Number" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.bankAccountNumber}
                   onChange={(event) =>
                     updateField("bankAccountNumber", event.target.value)
@@ -707,6 +918,7 @@ export default function MyProfilePage() {
               <Field label="Bank IFSC" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.bankIfsc}
                   onChange={(event) =>
                     updateField("bankIfsc", event.target.value.toUpperCase())
@@ -718,6 +930,7 @@ export default function MyProfilePage() {
               <Field label="Bank Name" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.bankName}
                   onChange={(event) =>
                     updateField("bankName", event.target.value)
@@ -729,6 +942,7 @@ export default function MyProfilePage() {
               <Field label="PAN Number" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.panNumber}
                   onChange={(event) =>
                     updateField("panNumber", event.target.value.toUpperCase())
@@ -740,6 +954,7 @@ export default function MyProfilePage() {
               <Field label="Aadhaar Number" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.aadhaarNumber}
                   onChange={(event) =>
                     updateField("aadhaarNumber", event.target.value)
@@ -751,14 +966,18 @@ export default function MyProfilePage() {
           </SectionCard>
 
           <SectionCard
+            tabId="pf"
+            activeTab={activeTab}
             icon={BadgeIndianRupee}
             title="PF Details"
             description="Provide PF and UAN details only if you already have an existing PF account. If not available, leave these fields blank."
+            action={getTabEditAction("pf")}
           >
             <FormGrid>
               <Field label="UAN Number">
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.uanNumber}
                   onChange={(event) =>
                     updateField("uanNumber", event.target.value)
@@ -768,8 +987,9 @@ export default function MyProfilePage() {
               </Field>
 
               <Field label="Earlier EPF Member?">
-                <select
+                <SelectField
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.earlierEpfMember}
                   onChange={(event) =>
                     updateField("earlierEpfMember", event.target.value)
@@ -778,12 +998,13 @@ export default function MyProfilePage() {
                   <option value="">Select</option>
                   <option value="Yes">Yes</option>
                   <option value="No">No</option>
-                </select>
+                </SelectField>
               </Field>
 
               <Field label="Earlier EPS Member?">
-                <select
+                <SelectField
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.earlierEpsMember}
                   onChange={(event) =>
                     updateField("earlierEpsMember", event.target.value)
@@ -792,12 +1013,13 @@ export default function MyProfilePage() {
                   <option value="">Select</option>
                   <option value="Yes">Yes</option>
                   <option value="No">No</option>
-                </select>
+                </SelectField>
               </Field>
 
               <Field label="PF / Previous EPF Account Number">
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.previousEpfAccountNumber}
                   onChange={(event) =>
                     updateField("previousEpfAccountNumber", event.target.value)
@@ -846,6 +1068,7 @@ export default function MyProfilePage() {
               >
                 <input
                   type="checkbox"
+                  disabled={isActiveTabLocked}
                   checked={form.pfDeclarationAgreed}
                   onChange={(event) =>
                     updateField("pfDeclarationAgreed", event.target.checked)
@@ -892,14 +1115,18 @@ export default function MyProfilePage() {
           </SectionCard>
 
           <SectionCard
+            tabId="emergency"
+            activeTab={activeTab}
             icon={HeartPulse}
             title="Emergency Contact & Address"
             description="Keep this updated so HR can contact the right person in case of an emergency."
+            action={getTabEditAction("emergency")}
           >
             <FormGrid>
               <Field label="Emergency Contact Name" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.emergencyContactName}
                   onChange={(event) =>
                     updateField("emergencyContactName", event.target.value)
@@ -911,6 +1138,7 @@ export default function MyProfilePage() {
               <Field label="Emergency Contact Phone" required>
                 <input
                   style={inputStyle}
+                  disabled={isActiveTabLocked}
                   value={form.emergencyContactPhone}
                   onChange={(event) =>
                     updateField("emergencyContactPhone", event.target.value)
@@ -927,6 +1155,7 @@ export default function MyProfilePage() {
                       minHeight: 96,
                       resize: "vertical",
                     }}
+                    disabled={isActiveTabLocked}
                     value={form.address}
                     onChange={(event) =>
                       updateField("address", event.target.value)
@@ -938,9 +1167,12 @@ export default function MyProfilePage() {
             </FormGrid>
           </SectionCard>
           <SectionCard
+            tabId="documents"
+            activeTab={activeTab}
             icon={CreditCard}
             title="Documents"
             description="Upload the mandatory documents required for payroll processing."
+            action={getTabEditAction("documents")}
           >
             <div
               style={{
@@ -1009,7 +1241,14 @@ export default function MyProfilePage() {
                             color: doc ? "#15803d" : "#b91c1c",
                           }}
                         >
-                          {doc ? "Uploaded" : "Not uploaded"}
+                          {doc
+                            ? doc.review_status === "approved"
+                              ? "Uploaded"
+                              : (doc.review_status || "pending").replaceAll(
+                                  "_",
+                                  " ",
+                                )
+                            : "Not uploaded"}
                         </div>
                       </div>
                     </div>
@@ -1049,8 +1288,12 @@ export default function MyProfilePage() {
                           color: "#ffffff",
                           fontSize: 12,
                           fontWeight: 700,
-                          cursor: isUploading ? "not-allowed" : "pointer",
-                          opacity: isUploading ? 0.7 : 1,
+                          cursor:
+                            isUploading || isActiveTabLocked
+                              ? "not-allowed"
+                              : "pointer",
+                          opacity:
+                            isUploading || isActiveTabLocked ? 0.55 : 1,
                         }}
                       >
                         {isUploading
@@ -1061,9 +1304,10 @@ export default function MyProfilePage() {
                         <input
                           type="file"
                           hidden
-                          disabled={isUploading}
+                          disabled={isUploading || isActiveTabLocked}
                           accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                           onChange={(event) => {
+                            if (isActiveTabLocked) return;
                             handleDocumentUpload(
                               item.type,
                               event.target.files?.[0],
@@ -1098,8 +1342,26 @@ export default function MyProfilePage() {
               })}
             </div>
           </SectionCard>
+
         </div>
 
+      </form>
+
+      <SectionCard
+        tabId="assets"
+        activeTab={activeTab}
+        icon={Laptop}
+        title="My Assets"
+        description="Maintain the company equipment currently issued to you."
+        action={getTabEditAction("assets")}
+      >
+        <EmployeeAssetsTab
+          employeeId={authProfile?.id}
+          readOnly={isActiveTabLocked}
+        />
+      </SectionCard>
+
+      {showSubmitButton && (
         <div
           style={{
             position: "sticky",
@@ -1111,8 +1373,9 @@ export default function MyProfilePage() {
           }}
         >
           <button
-            type="submit"
-            disabled={saving || !requiredDocumentStatus.complete}
+            type="button"
+            onClick={handleSubmit}
+            disabled={submitDisabled}
             style={{
               pointerEvents: "auto",
               display: "flex",
@@ -1124,25 +1387,24 @@ export default function MyProfilePage() {
               color: "#ffffff",
               borderRadius: 999,
               padding: "13px 20px",
-              cursor:
-                saving || !requiredDocumentStatus.complete
-                  ? "not-allowed"
-                  : "pointer",
+              cursor: submitDisabled ? "not-allowed" : "pointer",
               fontWeight: 850,
-              minWidth: 190,
-              opacity: saving || !requiredDocumentStatus.complete ? 0.65 : 1,
+              minWidth: 220,
+              opacity: submitDisabled ? 0.65 : 1,
               boxShadow: "0 18px 38px rgba(37, 99, 235, 0.28)",
             }}
           >
             <Save size={17} />
             {saving
               ? "Submitting..."
-              : onboardingStatus === "changes_requested"
-                ? "Resubmit Profile"
-                : "Submit Profile"}
+              : editingTab
+                ? "Submit Changes for Approval"
+                : onboardingStatus === "changes_requested"
+                  ? "Resubmit Profile"
+                  : "Submit Profile"}
           </button>
         </div>
-      </form>
+      )}
     </div>
   );
 }
