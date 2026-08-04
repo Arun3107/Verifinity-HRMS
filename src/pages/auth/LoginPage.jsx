@@ -1,8 +1,61 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
-import { PageSkeleton } from "../../components/common/LoadingSkeleton";
+import {
+  AlertCircle,
+  ArrowRight,
+  Clock3,
+  ShieldCheck,
+  UserRoundCheck,
+} from "lucide-react";
+import { SkeletonBlock } from "../../components/common/LoadingSkeleton";
 import { signInWithGoogle } from "../../services/authService";
 import { useAuth } from "../../hooks/useAuth";
+
+function GoogleIcon() {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.62A10 10 0 0 0 12 22Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M6.4 13.94A6.02 6.02 0 0 1 6.09 12c0-.67.11-1.33.31-1.94V7.44H3.05A10 10 0 0 0 2 12c0 1.61.39 3.14 1.05 4.56l3.35-2.62Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.94c1.47 0 2.79.5 3.82 1.5l2.87-2.87A9.63 9.63 0 0 0 12 2a10 10 0 0 0-8.95 5.44l3.35 2.62c.79-2.36 3-4.12 5.6-4.12Z"
+      />
+    </svg>
+  );
+}
+
+function LoginLoadingState() {
+  return (
+    <div className="login-page">
+      <div className="login-shell" aria-label="Loading sign in">
+        <div className="login-brand-panel">
+          <SkeletonBlock width={220} height={54} borderRadius={14} />
+          <div style={{ display: "grid", gap: 14, marginTop: "auto" }}>
+            <SkeletonBlock width="78%" height={32} borderRadius={12} />
+            <SkeletonBlock width="92%" height={13} />
+            <SkeletonBlock width="68%" height={13} />
+          </div>
+        </div>
+        <div className="login-form-panel" style={{ display: "grid", gap: 15 }}>
+          <SkeletonBlock width={52} height={52} borderRadius={16} />
+          <SkeletonBlock width="52%" height={28} borderRadius={10} />
+          <SkeletonBlock width="84%" height={12} />
+          <SkeletonBlock width="100%" height={50} borderRadius={13} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const { user, profile, loading: authLoading } = useAuth();
@@ -10,11 +63,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   if (authLoading) {
-    return (
-      <div style={{ width: "100%", padding: 24, boxSizing: "border-box" }}>
-        <PageSkeleton cards={2} rows={3} />
-      </div>
-    );
+    return <LoginLoadingState />;
   }
 
   if (user && profile) {
@@ -39,51 +88,85 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        placeItems: "center",
-        background: "#ffffff",
-      }}
-    >
-      <form
-        onSubmit={(e) => e.preventDefault()}
-        style={{
-          width: "100%",
-          maxWidth: 420,
-          background: "#fff",
-          padding: 28,
-          borderRadius: 14,
-          boxShadow: "0 10px 30px rgba(15, 23, 42, 0.08)",
-        }}
-      >
-        <h1 style={{ marginBottom: 6 }}>Verifinity</h1>
-        <p style={{ marginTop: 0, color: "#64748b" }}>
-          Employee Management Portal
-        </p>
+    <main className="login-page">
+      <section className="login-shell">
+        <div className="login-brand-panel">
+          <div>
+            <img
+              src="/verifinity-light.png"
+              alt="Verifinity"
+              className="login-logo"
+            />
+          </div>
 
-        {errorText && (
-          <div style={{ color: "#b91c1c", marginBottom: 12 }}>{errorText}</div>
-        )}
+          <div className="login-brand-copy">
+            <div className="login-eyebrow">Verifinity HRMS</div>
+            <h1>People operations, organized in one secure workspace.</h1>
+            <p>
+              Access employee profiles, leave management, timesheets, and HR
+              workflows with your company account.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={handleLogin}
-          disabled={loading}
-          style={{
-            width: "100%",
-            padding: 12,
-            border: 0,
-            borderRadius: 8,
-            background: "#111827",
-            color: "#fff",
-            cursor: "pointer",
-          }}
-        >
-          {loading ? "Redirecting..." : "Continue with Google"}
-        </button>
-      </form>
-    </div>
+          <div className="login-feature-list">
+            {[
+              [UserRoundCheck, "Employee profiles"],
+              [Clock3, "Leave and timesheets"],
+              [ShieldCheck, "Role-based access"],
+            ].map(([Icon, label]) => (
+              <div key={label} className="login-feature">
+                <Icon size={16} />
+                {label}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="login-form-panel">
+          <div className="login-form-icon">
+            <ShieldCheck size={25} />
+          </div>
+          <div className="login-form-copy">
+            <div className="login-eyebrow login-eyebrow-light">
+              Employee Portal
+            </div>
+            <h2>Welcome back</h2>
+            <p>Sign in using your authorized Verifinity Google account.</p>
+          </div>
+
+          {errorText && (
+            <div className="login-error" role="alert">
+              <AlertCircle size={18} />
+              <span>{errorText}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLogin}
+            disabled={loading}
+            className="login-google-button"
+          >
+            <span className="login-google-icon">
+              <GoogleIcon />
+            </span>
+            <span>{loading ? "Redirecting to Google..." : "Continue with Google"}</span>
+            <ArrowRight size={18} className="login-button-arrow" />
+          </button>
+
+          <div className="login-security-note">
+            <ShieldCheck size={16} />
+            <span>
+              Access is restricted to approved employee and administrator
+              accounts.
+            </span>
+          </div>
+
+          <div className="login-footer">
+            © {new Date().getFullYear()} Verifinity. Internal employee portal.
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }
