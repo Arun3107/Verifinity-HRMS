@@ -28,6 +28,7 @@ import {
   getEmployeeLeaveBalance,
   getEmployeeLeaveRequests,
 } from "../../services/leaveService";
+import { getMyAssets } from "../../services/assetService";
 import {
   EmptyTableRow,
   LeaveTable,
@@ -73,7 +74,7 @@ function DetailCard({ title, children }) {
   );
 }
 
-function InfoRow({ label, value, icon: Icon }) {
+function InfoRow({ label, value, icon: Icon, changed = false }) {
   return (
     <div
       style={{
@@ -81,9 +82,9 @@ function InfoRow({ label, value, icon: Icon }) {
         gap: 12,
         alignItems: "center",
         padding: 13,
-        border: "1px solid #eef2f7",
+        border: changed ? "1px solid #fbbf24" : "1px solid #eef2f7",
         borderRadius: 14,
-        background: "#f8fafc",
+        background: changed ? "#fffbeb" : "#f8fafc",
         marginBottom: 10,
       }}
     >
@@ -102,13 +103,107 @@ function InfoRow({ label, value, icon: Icon }) {
         <Icon size={17} />
       </div>
 
-      <div>
-        <div style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>
-          {label}
+      <div style={{ minWidth: 0 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            flexWrap: "wrap",
+            fontSize: 12,
+            color: "#64748b",
+            fontWeight: 700,
+          }}
+        >
+          <span>{label}</span>
+          {changed && (
+            <span
+              style={{
+                padding: "2px 6px",
+                borderRadius: 999,
+                background: "#fef3c7",
+                color: "#92400e",
+                fontSize: 10,
+                fontWeight: 850,
+              }}
+            >
+              Updated by employee
+            </span>
+          )}
         </div>
-        <div style={{ marginTop: 3, color: "#111827", fontWeight: 700 }}>
+        <div
+          style={{
+            marginTop: 3,
+            color: "#111827",
+            fontWeight: 700,
+            overflowWrap: "anywhere",
+          }}
+        >
           {value || "-"}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function SubmittedChangeGroup({ title, items, onOpen }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div
+      style={{
+        padding: 12,
+        border: "1px solid #fde68a",
+        borderRadius: 12,
+        background: "#ffffff",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 10,
+          marginBottom: 9,
+        }}
+      >
+        <div style={{ color: "#78350f", fontSize: 12, fontWeight: 850 }}>
+          {title}
+        </div>
+        {onOpen && (
+          <button
+            type="button"
+            onClick={onOpen}
+            style={{
+              border: 0,
+              background: "transparent",
+              color: "#2563eb",
+              cursor: "pointer",
+              padding: 0,
+              fontSize: 11,
+              fontWeight: 800,
+            }}
+          >
+            Review
+          </button>
+        )}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {items.map((item, index) => (
+          <span
+            key={`${item}-${index}`}
+            style={{
+              padding: "5px 8px",
+              borderRadius: 999,
+              background: "#fef3c7",
+              color: "#92400e",
+              fontSize: 11,
+              fontWeight: 750,
+            }}
+          >
+            {item}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -159,6 +254,11 @@ function maskSensitiveValue(value, visibleCharacters = 4) {
   )}`;
 }
 
+function normalizeProfileValue(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
 function getLeaveStatusStyle(status) {
   const base = {
     display: "inline-flex",
@@ -201,6 +301,7 @@ export default function EmployeeDetailsPage() {
   const [errorText, setErrorText] = useState("");
   const [activeTab, setActiveTab] = useState("profile");
   const [documents, setDocuments] = useState([]);
+  const [assetsForReview, setAssetsForReview] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [reviewComments, setReviewComments] = useState("");
@@ -230,8 +331,22 @@ export default function EmployeeDetailsPage() {
     async function loadDocuments() {
       try {
         setDocumentsLoading(true);
-        const data = await getEmployeeDocuments(id);
-        setDocuments(data);
+        const [documentResult, assetResult] = await Promise.allSettled([
+          getEmployeeDocuments(id),
+          getMyAssets(id),
+        ]);
+
+        if (documentResult.status === "fulfilled") {
+          setDocuments(documentResult.value);
+        } else {
+          console.error(documentResult.reason);
+        }
+
+        if (assetResult.status === "fulfilled") {
+          setAssetsForReview(assetResult.value);
+        } else {
+          console.error(assetResult.reason);
+        }
       } catch (error) {
         console.error(error);
       } finally {
@@ -350,6 +465,87 @@ export default function EmployeeDetailsPage() {
   ];
 
   const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
+  const pendingPayload = employee.pending_change?.payload || null;
+  const approvedPayrollDetails = employee.approved_payroll_details || {};
+
+  function hasPendingFieldChange(field, approvedValue) {
+    if (
+      !pendingPayload ||
+      !Object.prototype.hasOwnProperty.call(pendingPayload, field)
+    ) {
+      return false;
+    }
+
+    return (
+      normalizeProfileValue(pendingPayload[field]) !==
+      normalizeProfileValue(approvedValue)
+    );
+  }
+
+  const submittedProfileChanges = [
+    ["phone", "Phone", employee.approved_phone],
+    ["personal_email", "Personal Email", approvedPayrollDetails.personal_email],
+    ["date_of_birth", "Date of Birth", approvedPayrollDetails.date_of_birth],
+    ["gender", "Gender", approvedPayrollDetails.gender],
+    [
+      "father_spouse_name",
+      "Father / Spouse Name",
+      approvedPayrollDetails.father_spouse_name,
+    ],
+    ["marital_status", "Marital Status", approvedPayrollDetails.marital_status],
+    ["bank_account_number", "Bank Account", approvedPayrollDetails.bank_account_number],
+    ["bank_ifsc", "Bank IFSC", approvedPayrollDetails.bank_ifsc],
+    ["bank_name", "Bank Name", approvedPayrollDetails.bank_name],
+    ["pan_number", "PAN Number", approvedPayrollDetails.pan_number],
+    ["aadhaar_number", "Aadhaar Number", approvedPayrollDetails.aadhaar_number],
+    ["uan_number", "UAN Number", approvedPayrollDetails.uan_number],
+    ["pf_number", "PF Number", approvedPayrollDetails.pf_number],
+    [
+      "earlier_epf_member",
+      "Earlier EPF Membership",
+      approvedPayrollDetails.earlier_epf_member,
+    ],
+    [
+      "earlier_eps_member",
+      "Earlier EPS Membership",
+      approvedPayrollDetails.earlier_eps_member,
+    ],
+    [
+      "previous_epf_account_number",
+      "Previous EPF Account Number",
+      approvedPayrollDetails.previous_epf_account_number,
+    ],
+    [
+      "pf_declaration_agreed",
+      "PF Declaration",
+      approvedPayrollDetails.pf_declaration_agreed,
+    ],
+    [
+      "emergency_contact_name",
+      "Emergency Contact Name",
+      approvedPayrollDetails.emergency_contact_name,
+    ],
+    [
+      "emergency_contact_phone",
+      "Emergency Contact Phone",
+      approvedPayrollDetails.emergency_contact_phone,
+    ],
+    ["address", "Address", approvedPayrollDetails.address],
+  ]
+    .filter(([field, , approvedValue]) =>
+      hasPendingFieldChange(field, approvedValue),
+    )
+    .map(([, label]) => label);
+  const submittedDocuments = documents.filter(
+    (document) => document.review_status === "pending",
+  );
+  const submittedAssets = assetsForReview.filter(
+    (asset) => asset.review_status === "pending",
+  );
+  const hasSubmittedChanges =
+    submittedProfileChanges.length > 0 ||
+    submittedDocuments.length > 0 ||
+    submittedAssets.length > 0;
 
   const requiredDocumentLabels = {
     pan_card: "PAN Card",
@@ -838,6 +1034,84 @@ export default function EmployeeDetailsPage() {
                 </div>
               )}
             </div>
+
+            {employee.onboarding_status === "submitted" && (
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: 14,
+                  border: "1px solid #fbbf24",
+                  borderRadius: 14,
+                  background: "#fffbeb",
+                }}
+              >
+                <div
+                  style={{
+                    color: "#78350f",
+                    fontSize: 14,
+                    fontWeight: 900,
+                  }}
+                >
+                  Submitted changes
+                </div>
+                <div
+                  style={{
+                    marginTop: 4,
+                    color: "#92400e",
+                    fontSize: 12,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  Review these employee changes before approving. Updated
+                  profile values are highlighted in the details section below.
+                </div>
+
+                {hasSubmittedChanges ? (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(210px, 1fr))",
+                      gap: 9,
+                      marginTop: 12,
+                    }}
+                  >
+                    <SubmittedChangeGroup
+                      title="Personal & payroll fields"
+                      items={submittedProfileChanges}
+                    />
+                    <SubmittedChangeGroup
+                      title="Documents"
+                      items={submittedDocuments.map((document) =>
+                        getDocumentLabel(document.document_type),
+                      )}
+                      onOpen={() => setActiveTab("documents")}
+                    />
+                    <SubmittedChangeGroup
+                      title="Assets"
+                      items={submittedAssets.map(
+                        (asset) =>
+                          `${asset.supersedes_asset_id ? "Updated" : "Added"}: ${asset.asset_type}`,
+                      )}
+                      onOpen={() => setActiveTab("assets")}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      marginTop: 10,
+                      color: "#92400e",
+                      fontSize: 12,
+                      fontWeight: 750,
+                    }}
+                  >
+                    This is an initial onboarding submission; review the full
+                    profile and required documents below.
+                  </div>
+                )}
+              </div>
+            )}
+
             <div
               style={{
                 marginTop: 18,
@@ -988,6 +1262,31 @@ export default function EmployeeDetailsPage() {
           </DetailCard>
 
           <DetailCard title="Submitted Personal & Payroll Details">
+            {pendingPayload && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  padding: "11px 13px",
+                  border: "1px solid #fde68a",
+                  borderRadius: 11,
+                  background: "#fffbeb",
+                  color: "#92400e",
+                  fontSize: 13,
+                  fontWeight: 750,
+                  lineHeight: 1.45,
+                }}
+              >
+                Pending employee updates are highlighted below.
+                {employee.pending_change?.submitted_at && (
+                  <span>
+                    {" "}Submitted on{" "}
+                    {new Date(
+                      employee.pending_change.submitted_at,
+                    ).toLocaleString()}.
+                  </span>
+                )}
+              </div>
+            )}
             <div
               style={{
                 display: "flex",
@@ -1020,14 +1319,58 @@ export default function EmployeeDetailsPage() {
               }}
             >
               <InfoRow
+                label="Phone"
+                value={employee.phone}
+                icon={Phone}
+                changed={hasPendingFieldChange(
+                  "phone",
+                  employee.approved_phone,
+                )}
+              />
+              <InfoRow
                 label="Personal Email"
                 value={employee.payroll_details?.personal_email}
                 icon={Mail}
+                changed={hasPendingFieldChange(
+                  "personal_email",
+                  approvedPayrollDetails.personal_email,
+                )}
               />
               <InfoRow
                 label="Date of Birth"
                 value={employee.payroll_details?.date_of_birth}
                 icon={CalendarDays}
+                changed={hasPendingFieldChange(
+                  "date_of_birth",
+                  approvedPayrollDetails.date_of_birth,
+                )}
+              />
+              <InfoRow
+                label="Gender"
+                value={employee.payroll_details?.gender}
+                icon={UserRound}
+                changed={hasPendingFieldChange(
+                  "gender",
+                  approvedPayrollDetails.gender,
+                )}
+              />
+              <InfoRow
+                label="Father / Spouse Name"
+                value={employee.payroll_details?.father_spouse_name}
+                icon={UserRound}
+                changed={hasPendingFieldChange(
+                  "father_spouse_name",
+                  approvedPayrollDetails.father_spouse_name,
+                )}
+              />
+              <InfoRow
+                label="Marital Status"
+                value={employee.payroll_details?.marital_status}
+                icon={UserRound}
+                changed={hasPendingFieldChange(
+                  "marital_status",
+                  approvedPayrollDetails.marital_status,
+                )}
               />
               <InfoRow
                 label="PAN Number"
@@ -1037,6 +1380,10 @@ export default function EmployeeDetailsPage() {
                     : maskSensitiveValue(employee.payroll_details?.pan_number)
                 }
                 icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "pan_number",
+                  approvedPayrollDetails.pan_number,
+                )}
               />
               <InfoRow
                 label="Aadhaar Number"
@@ -1045,9 +1392,13 @@ export default function EmployeeDetailsPage() {
                     ? employee.payroll_details?.aadhaar_number
                     : maskSensitiveValue(
                         employee.payroll_details?.aadhaar_number,
-                      )
+                    )
                 }
                 icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "aadhaar_number",
+                  approvedPayrollDetails.aadhaar_number,
+                )}
               />
               <InfoRow
                 label="Bank Account"
@@ -1056,9 +1407,13 @@ export default function EmployeeDetailsPage() {
                     ? employee.payroll_details?.bank_account_number
                     : maskSensitiveValue(
                         employee.payroll_details?.bank_account_number,
-                      )
+                    )
                 }
                 icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "bank_account_number",
+                  approvedPayrollDetails.bank_account_number,
+                )}
               />
               <InfoRow
                 label="Bank / IFSC"
@@ -1069,6 +1424,86 @@ export default function EmployeeDetailsPage() {
                   .filter(Boolean)
                   .join(" · ")}
                 icon={WalletCards}
+                changed={
+                  hasPendingFieldChange(
+                    "bank_name",
+                    approvedPayrollDetails.bank_name,
+                  ) ||
+                  hasPendingFieldChange(
+                    "bank_ifsc",
+                    approvedPayrollDetails.bank_ifsc,
+                  )
+                }
+              />
+              <InfoRow
+                label="UAN Number"
+                value={
+                  showSensitiveDetails
+                    ? employee.payroll_details?.uan_number
+                    : maskSensitiveValue(employee.payroll_details?.uan_number)
+                }
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "uan_number",
+                  approvedPayrollDetails.uan_number,
+                )}
+              />
+              <InfoRow
+                label="PF Number"
+                value={
+                  showSensitiveDetails
+                    ? employee.payroll_details?.pf_number
+                    : maskSensitiveValue(employee.payroll_details?.pf_number)
+                }
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "pf_number",
+                  approvedPayrollDetails.pf_number,
+                )}
+              />
+              <InfoRow
+                label="Earlier EPF Member?"
+                value={employee.payroll_details?.earlier_epf_member}
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "earlier_epf_member",
+                  approvedPayrollDetails.earlier_epf_member,
+                )}
+              />
+              <InfoRow
+                label="Earlier EPS Member?"
+                value={employee.payroll_details?.earlier_eps_member}
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "earlier_eps_member",
+                  approvedPayrollDetails.earlier_eps_member,
+                )}
+              />
+              <InfoRow
+                label="Previous EPF Account Number"
+                value={
+                  showSensitiveDetails
+                    ? employee.payroll_details?.previous_epf_account_number
+                    : maskSensitiveValue(
+                        employee.payroll_details?.previous_epf_account_number,
+                      )
+                }
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "previous_epf_account_number",
+                  approvedPayrollDetails.previous_epf_account_number,
+                )}
+              />
+              <InfoRow
+                label="PF Declaration Confirmed"
+                value={
+                  employee.payroll_details?.pf_declaration_agreed ? "Yes" : "No"
+                }
+                icon={WalletCards}
+                changed={hasPendingFieldChange(
+                  "pf_declaration_agreed",
+                  approvedPayrollDetails.pf_declaration_agreed,
+                )}
               />
               <InfoRow
                 label="Emergency Contact"
@@ -1079,11 +1514,25 @@ export default function EmployeeDetailsPage() {
                   .filter(Boolean)
                   .join(" · ")}
                 icon={Phone}
+                changed={
+                  hasPendingFieldChange(
+                    "emergency_contact_name",
+                    approvedPayrollDetails.emergency_contact_name,
+                  ) ||
+                  hasPendingFieldChange(
+                    "emergency_contact_phone",
+                    approvedPayrollDetails.emergency_contact_phone,
+                  )
+                }
               />
               <InfoRow
                 label="Address"
                 value={employee.payroll_details?.address}
                 icon={UserRound}
+                changed={hasPendingFieldChange(
+                  "address",
+                  approvedPayrollDetails.address,
+                )}
               />
             </div>
           </DetailCard>

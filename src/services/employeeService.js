@@ -255,6 +255,8 @@ export async function getEmployeeById(employeeId) {
     departments: department,
     manager,
     payroll_details: merged.payroll,
+    approved_phone: profile.phone,
+    approved_payroll_details: payrollDetails || {},
     pending_change: merged.pendingChange,
   };
 }
