@@ -376,6 +376,11 @@ export default function MyProfilePage() {
           throw new Error("Complete the required Payroll Details fields.");
         }
 
+        if (!form.uanNumber.trim()) {
+          setActiveTab("pf");
+          throw new Error("Complete the required PF Details fields.");
+        }
+
         if (
           !form.emergencyContactName.trim() ||
           !form.emergencyContactPhone.trim() ||
@@ -554,6 +559,7 @@ export default function MyProfilePage() {
               <h1
                 style={{
                   margin: 0,
+                  color: "#ffffff",
                   fontSize: 32,
                   lineHeight: 1.08,
                   fontWeight: 900,
@@ -971,11 +977,11 @@ export default function MyProfilePage() {
             activeTab={activeTab}
             icon={BadgeIndianRupee}
             title="PF Details"
-            description="Provide PF and UAN details only if you already have an existing PF account. If not available, leave these fields blank."
+            description="Provide your Universal Account Number (UAN) for PF processing."
             action={getTabEditAction("pf")}
           >
             <FormGrid>
-              <Field label="UAN Number">
+              <Field label="UAN Number" required>
                 <input
                   style={inputStyle}
                   disabled={isActiveTabLocked}
@@ -983,7 +989,8 @@ export default function MyProfilePage() {
                   onChange={(event) =>
                     updateField("uanNumber", event.target.value)
                   }
-                  placeholder="Universal Account Number, if available"
+                  placeholder="Universal Account Number"
+                  required
                 />
               </Field>
 
@@ -1049,9 +1056,17 @@ export default function MyProfilePage() {
                 style={{ flexShrink: 0, marginTop: 2 }}
               />
               <div>
-                UAN and PF details are optional. If you already have an existing
-                PF / EPF account number, enter it here and upload the required
-                documents in the Documents section below.
+                Universal Account Number (UAN) - If already assigned, If not,
+                follow the steps as per{" "}
+                <a
+                  href="https://www.epfindia.gov.in/site_docs/PDFs/Circulars/Y2025-2026/MandatoryAllotment_ActivationOfUANThroughUMANGAPPUsingFAT.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "#2563eb", fontWeight: 700 }}
+                >
+                  User Manual to create UAN
+                </a>
+                , and add the UAN number after successful generation.
               </div>
             </div>
             <div style={{ marginTop: 18 }}>
@@ -1172,7 +1187,7 @@ export default function MyProfilePage() {
             activeTab={activeTab}
             icon={CreditCard}
             title="Documents"
-            description="Upload the mandatory documents required for payroll processing."
+            description="Upload PAN, Aadhaar, and a cancelled cheque. The UAN / PF document is optional."
             action={getTabEditAction("documents")}
           >
             <div
@@ -1239,7 +1254,11 @@ export default function MyProfilePage() {
                             marginTop: 3,
                             fontSize: 11,
                             fontWeight: 700,
-                            color: doc ? "#15803d" : "#b91c1c",
+                            color: doc
+                              ? "#15803d"
+                              : item.required
+                                ? "#b91c1c"
+                                : "#64748b",
                           }}
                         >
                           {doc
@@ -1249,7 +1268,9 @@ export default function MyProfilePage() {
                                   "_",
                                   " ",
                                 )
-                            : "Not uploaded"}
+                            : item.required
+                              ? "Not uploaded"
+                              : "Optional"}
                         </div>
                       </div>
                     </div>
