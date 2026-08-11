@@ -14,15 +14,30 @@ import { useAuth } from "../../hooks/useAuth";
 import { signOut } from "../../services/authService";
 
 const employeeLinks = [
-  { label: "My Profile", path: "/profile", icon: UserRound },
-  { label: "My Timesheets", path: "/timesheets", icon: Clock },
+  {
+    label: "My Profile",
+    path: "/profile",
+    icon: UserRound,
+    roles: ["employee", "manager", "admin", "hr"],
+  },
+  {
+    label: "My Timesheets",
+    path: "/timesheets",
+    icon: Clock,
+    roles: ["employee", "manager", "admin", "hr"],
+  },
   {
     label: "Team Timesheets",
     path: "/manager-timesheets",
     icon: Clock,
     roles: ["manager"],
   },
-  { label: "My Leave", path: "/leave", icon: CalendarDays },
+  {
+    label: "My Leave",
+    path: "/leave",
+    icon: CalendarDays,
+    roles: ["employee", "manager", "admin", "hr"],
+  },
   {
     label: "Leave Approvals",
     path: "/manager-leave",
@@ -32,14 +47,24 @@ const employeeLinks = [
 ];
 
 const adminLinks = [
-  { label: "Dashboard", path: "/admin-dashboard", icon: LayoutDashboard },
+  {
+    label: "Dashboard",
+    path: "/admin-dashboard",
+    icon: LayoutDashboard,
+    roles: ["admin", "hr"],
+  },
   {
     label: "Employees",
     path: "/employees",
     icon: Users,
+    roles: ["admin", "hr", "payroll"],
+  },
+  {
+    label: "Departments",
+    path: "/departments",
+    icon: Building2,
     roles: ["admin", "hr"],
   },
-  { label: "Departments", path: "/departments", icon: Building2 },
   {
     label: "Holiday Management",
     path: "/holidays",
@@ -58,10 +83,15 @@ const adminLinks = [
     icon: Clock,
     roles: ["admin", "hr"],
   },
-  { label: "Reports", path: "/reports", icon: BarChart3 },
+  {
+    label: "Reports",
+    path: "/reports",
+    icon: BarChart3,
+    roles: ["admin", "hr"],
+  },
 ];
 
-const adminRoles = ["admin", "hr"];
+const adminRoles = ["admin", "hr", "payroll"];
 
 function SidebarLink({ item }) {
   const Icon = item.icon;
@@ -177,7 +207,9 @@ export default function Sidebar() {
             borderTop: "1px solid rgba(148, 163, 184, 0.2)",
           }}
         >
-          <SidebarSection title="Admin Portal">
+          <SidebarSection
+            title={role === "payroll" ? "Reviewer Portal" : "Admin Portal"}
+          >
             <nav style={{ display: "grid", gap: 6 }}>
               {adminLinks
                 .filter((item) => !item.roles || item.roles.includes(role))

@@ -69,7 +69,9 @@ export default function LoginPage() {
   if (user && profile) {
     const destination = ["admin", "hr"].includes(profile.role)
       ? "/admin-dashboard"
-      : "/profile";
+      : profile.role === "payroll"
+        ? "/employees"
+        : "/profile";
 
     return <Navigate to={destination} replace />;
   }
@@ -104,7 +106,7 @@ export default function LoginPage() {
             <h1>People operations, organized in one secure workspace.</h1>
             <p>
               Access employee profiles, leave management, timesheets, and HR
-              workflows with your company account.
+              workflows with your authorized Google account.
             </p>
           </div>
 
@@ -128,10 +130,10 @@ export default function LoginPage() {
           </div>
           <div className="login-form-copy">
             <div className="login-eyebrow login-eyebrow-light">
-              Employee Portal
+              Secure Portal
             </div>
             <h2>Welcome back</h2>
-            <p>Sign in using your authorized Verifinity Google account.</p>
+            <p>Sign in using your authorized Google account.</p>
           </div>
 
           {errorText && (
@@ -157,13 +159,13 @@ export default function LoginPage() {
           <div className="login-security-note">
             <ShieldCheck size={16} />
             <span>
-              Access is restricted to approved employee and administrator
-              accounts.
+              Access is restricted to approved employees, administrators, and
+              external reviewers.
             </span>
           </div>
 
           <div className="login-footer">
-            © {new Date().getFullYear()} Verifinity. Internal employee portal.
+            © {new Date().getFullYear()} Verifinity. Secure workforce portal.
           </div>
         </div>
       </section>

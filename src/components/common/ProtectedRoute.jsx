@@ -16,7 +16,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   if (!profile) {
     return (
       <div style={{ padding: 24 }}>
-        No employee profile found for this login. Please contact HR.
+        No authorized account was found for this login. Please contact HR.
       </div>
     );
   }

@@ -13,9 +13,11 @@ import SelectField from "../components/common/SelectField";
 import { TableSkeletonRows } from "../components/common/LoadingSkeleton";
 import { LeavePage } from "../components/leave/LeaveManagementUI";
 import { getEmployees } from "../services/employeeService";
+import { useAuth } from "../hooks/useAuth";
 
 export default function EmployeeListPage() {
   const navigate = useNavigate();
+  const { role } = useAuth();
   const [searchParams] = useSearchParams();
   const [employees, setEmployees] = useState([]);
   const [search, setSearch] = useState("");
@@ -139,7 +141,7 @@ export default function EmployeeListPage() {
       icon={Users}
       title="Employees"
       description="Manage employee records, onboarding status, and profile reviews."
-      headerContent={
+      headerContent={["admin", "hr"].includes(role) ? (
         <button
           type="button"
           onClick={() => navigate("/employees/new")}
@@ -160,7 +162,7 @@ export default function EmployeeListPage() {
           <Plus size={18} />
           Add Employee
         </button>
-      }
+      ) : null}
     >
 
       <div

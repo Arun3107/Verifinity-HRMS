@@ -91,6 +91,7 @@ export async function getEmployees() {
       is_active
     `,
     )
+    .neq("role", "payroll")
     .order("full_name");
 
   if (error) throw error;
@@ -115,6 +116,7 @@ export async function getManagerOptions() {
     .from("profiles")
     .select("id, full_name, verifinity_email, designation")
     .eq("is_active", true)
+    .neq("role", "payroll")
     .order("full_name");
 
   if (error) throw error;

@@ -346,7 +346,6 @@ export default function EmployeeCreatePage() {
               <option value="manager">Manager</option>
               <option value="admin">Admin</option>
               <option value="hr">HR</option>
-              <option value="payroll">Payroll</option>
             </SelectField>
           </div>
         </div>

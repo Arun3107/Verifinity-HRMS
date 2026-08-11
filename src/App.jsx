@@ -43,7 +43,7 @@ function App() {
           <Route
             path="/employees"
             element={
-              <ProtectedRoute allowedRoles={["admin", "hr"]}>
+              <ProtectedRoute allowedRoles={["admin", "hr", "payroll"]}>
                 <EmployeeListPage />
               </ProtectedRoute>
             }
@@ -59,7 +59,7 @@ function App() {
           <Route
             path="/employees/:id"
             element={
-              <ProtectedRoute allowedRoles={["admin", "hr"]}>
+              <ProtectedRoute allowedRoles={["admin", "hr", "payroll"]}>
                 <EmployeeDetailsPage />
               </ProtectedRoute>
             }
@@ -80,9 +80,30 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/profile" element={<MyProfilePage />} />
-          <Route path="/timesheets" element={<MyTimesheetPage />} />
-          <Route path="/leave" element={<MyLeavePage />} />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute allowedRoles={["employee", "manager", "admin", "hr"]}>
+                <MyProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/timesheets"
+            element={
+              <ProtectedRoute allowedRoles={["employee", "manager", "admin", "hr"]}>
+                <MyTimesheetPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/leave"
+            element={
+              <ProtectedRoute allowedRoles={["employee", "manager", "admin", "hr"]}>
+                <MyLeavePage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/manager-timesheets"
             element={

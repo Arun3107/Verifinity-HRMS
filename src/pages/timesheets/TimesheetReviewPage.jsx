@@ -922,6 +922,7 @@ export default function TimesheetReviewPage() {
                 key={selectedScheduleEmployee.id}
                 employeeId={selectedScheduleEmployee.id}
                 employeeName={selectedScheduleEmployee.full_name}
+                approveImmediately
                 onSaved={async () => {
                   setSuccessText("Schedule saved for the employee.");
                   await loadData();

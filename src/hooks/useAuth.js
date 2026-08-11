@@ -53,7 +53,7 @@ export function useAuth() {
     }
 
     if (!linkedByEmailProfile) {
-      console.error("No employee profile found for:", userEmail);
+      console.error("No authorized profile found for:", userEmail);
       setProfile(null);
       return;
     }

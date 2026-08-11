@@ -68,6 +68,7 @@ export default function ScheduleEditor({
   employeeId = null,
   employeeName = "",
   initialSchedule = null,
+  approveImmediately = false,
   onSaved,
 }) {
   const [workingTimezone, setWorkingTimezone] = useState(
@@ -133,7 +134,7 @@ export default function ScheduleEditor({
         workingTimezone,
         effectiveFrom,
         changeReason,
-        approveImmediately: true,
+        approveImmediately,
         submit: true,
         days: days.map((day) => ({
           iso_weekday: day.iso_weekday,
@@ -143,7 +144,11 @@ export default function ScheduleEditor({
         })),
       });
 
-      setSuccessText("Schedule saved.");
+      setSuccessText(
+        result?.schedule?.status === "approved"
+          ? "Schedule saved."
+          : "Schedule submitted for approval.",
+      );
       setChangeReason("");
       onSaved?.(result);
     } catch (error) {

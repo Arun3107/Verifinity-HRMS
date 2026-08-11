@@ -46,6 +46,7 @@ import {
   formatLeaveYear,
   getCurrentLeaveYear,
 } from "../../utils/leaveUtils";
+import { useAuth } from "../../hooks/useAuth";
 
 function DetailCard({ title, children }) {
   return (
@@ -295,6 +296,7 @@ function getLeaveStatusLabel(status) {
 export default function EmployeeDetailsPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { role } = useAuth();
 
   const [employee, setEmployee] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -392,6 +394,8 @@ export default function EmployeeDetailsPage() {
   }, [activeTab, id, leaveYear]);
 
   useEffect(() => {
+    if (role === "payroll") return undefined;
+
     let isMounted = true;
 
     async function loadEditOptions() {
@@ -415,7 +419,7 @@ export default function EmployeeDetailsPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     async function loadEmployee() {
@@ -461,8 +465,13 @@ export default function EmployeeDetailsPage() {
     { id: "profile", label: "Employee Profile", icon: UserRound },
     { id: "documents", label: "Documents", icon: FileText },
     { id: "assets", label: "Assets", icon: PackageCheck },
-    { id: "leave", label: "Leave Details", icon: CalendarDays },
-  ];
+    {
+      id: "leave",
+      label: "Leave Details",
+      icon: CalendarDays,
+      roles: ["admin", "hr"],
+    },
+  ].filter((tab) => !tab.roles || tab.roles.includes(role));
 
   const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
   const pendingPayload = employee.pending_change?.payload || null;
@@ -1537,7 +1546,8 @@ export default function EmployeeDetailsPage() {
             </div>
           </DetailCard>
 
-          <DetailCard title="Employment Information">
+          {role !== "payroll" && (
+            <DetailCard title="Employment Information">
             <form onSubmit={handleSaveEmploymentInfo}>
               <div
                 style={{
@@ -1790,7 +1800,6 @@ export default function EmployeeDetailsPage() {
                     <option value="employee">Employee</option>
                     <option value="manager">Manager</option>
                     <option value="hr">HR</option>
-                    <option value="payroll">Payroll</option>
                     <option value="admin">Admin</option>
                   </SelectField>
                 </div>
@@ -1863,7 +1872,8 @@ export default function EmployeeDetailsPage() {
                 </button>
               </div>
             </form>
-          </DetailCard>
+            </DetailCard>
+          )}
 
           <div
             style={{
