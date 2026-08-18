@@ -1190,6 +1190,64 @@ export default function MyProfilePage() {
             description="Upload PAN, Aadhaar, and a cancelled cheque. The UAN / PF document is optional."
             action={getTabEditAction("documents")}
           >
+            {getDocument("signed_offer_letter") && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  padding: 14,
+                  marginBottom: 12,
+                  border: "1px solid #bfdbfe",
+                  borderRadius: 14,
+                  background: "#eff6ff",
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 800,
+                      color: "#0f172a",
+                    }}
+                  >
+                    Signed Offer Letter
+                  </div>
+                  <div
+                    title={getDocument("signed_offer_letter").file_name}
+                    style={{
+                      marginTop: 4,
+                      color: "#64748b",
+                      fontSize: 11,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {getDocument("signed_offer_letter").file_name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleViewDocument(getDocument("signed_offer_letter"))
+                  }
+                  style={{
+                    padding: "7px 11px",
+                    borderRadius: 9,
+                    border: "1px solid #93c5fd",
+                    background: "#ffffff",
+                    color: "#1d4ed8",
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  View
+                </button>
+              </div>
+            )}
             <div
               style={{
                 display: "grid",

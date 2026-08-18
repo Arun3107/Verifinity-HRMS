@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarDays, IdCard, Save, UserPlus } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  FileCheck2,
+  IdCard,
+  Save,
+  UserPlus,
+} from "lucide-react";
 import SelectField from "../../components/common/SelectField";
 import {
   createEmployeeProfile,
   getDepartments,
   getManagerOptions,
+  uploadEmployeeSignedOfferLetter,
 } from "../../services/employeeService";
 
 const inputStyle = {
@@ -47,6 +55,8 @@ export default function EmployeeCreatePage() {
   const [managers, setManagers] = useState([]);
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [offerLetter, setOfferLetter] = useState(null);
+  const [createdEmployeeId, setCreatedEmployeeId] = useState(null);
 
   const [form, setForm] = useState({
     employeeCode: "",
@@ -91,10 +101,22 @@ export default function EmployeeCreatePage() {
     setSaving(true);
 
     try {
-      await createEmployeeProfile({
-        ...form,
-        employmentStatus: "active",
-      });
+      let employeeId = createdEmployeeId;
+
+      if (!employeeId) {
+        const result = await createEmployeeProfile({
+          ...form,
+          employmentStatus: "active",
+        });
+        employeeId = result.employeeId;
+        setCreatedEmployeeId(employeeId);
+      }
+
+      if (!employeeId) {
+        throw new Error("Employee was created, but its profile ID was not returned.");
+      }
+
+      await uploadEmployeeSignedOfferLetter(employeeId, offerLetter);
       navigate("/employees");
     } catch (error) {
       console.error(error);
@@ -161,8 +183,8 @@ export default function EmployeeCreatePage() {
             Create Employee
           </h1>
           <p style={{ color: "#64748b", margin: "8px 0 0", fontSize: 15 }}>
-            Add basic employment details. The employee will be active by
-            default.
+            Add employment details and the signed offer letter. The employee
+            will be active by default.
           </p>
         </div>
 
@@ -348,6 +370,52 @@ export default function EmployeeCreatePage() {
               <option value="hr">HR</option>
             </SelectField>
           </div>
+
+          <div style={{ gridColumn: "1 / -1" }}>
+            <label style={labelStyle}>Signed Offer Letter *</label>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                minHeight: 58,
+                padding: "10px 14px",
+                border: "1px dashed #93c5fd",
+                borderRadius: 12,
+                background: "#eff6ff",
+                color: "#1d4ed8",
+                cursor: saving ? "not-allowed" : "pointer",
+                boxSizing: "border-box",
+              }}
+            >
+              <FileCheck2 size={20} />
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "block", fontWeight: 800 }}>
+                  {offerLetter?.name || "Choose signed offer letter"}
+                </span>
+                <span
+                  style={{
+                    display: "block",
+                    marginTop: 3,
+                    color: "#64748b",
+                    fontSize: 11,
+                  }}
+                >
+                  PDF, JPG, or PNG · maximum 5 MB
+                </span>
+              </span>
+              <input
+                type="file"
+                hidden
+                required={!createdEmployeeId}
+                disabled={saving}
+                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                onChange={(event) =>
+                  setOfferLetter(event.target.files?.[0] || null)
+                }
+              />
+            </label>
+          </div>
         </div>
 
         <div
@@ -379,7 +447,7 @@ export default function EmployeeCreatePage() {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !offerLetter}
             style={{
               display: "flex",
               alignItems: "center",
@@ -389,9 +457,9 @@ export default function EmployeeCreatePage() {
               color: "#ffffff",
               borderRadius: 12,
               padding: "11px 16px",
-              cursor: saving ? "not-allowed" : "pointer",
+              cursor: saving || !offerLetter ? "not-allowed" : "pointer",
               fontWeight: 700,
-              opacity: saving ? 0.7 : 1,
+              opacity: saving || !offerLetter ? 0.7 : 1,
               minWidth: 164,
               justifyContent: "center",
             }}

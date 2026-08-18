@@ -567,6 +567,7 @@ export default function EmployeeDetailsPage() {
     if (documentType === "aadhaar_card") return "Aadhaar Card";
     if (documentType === "cancelled_cheque") return "Cancelled Cheque";
     if (documentType === "uan_pf_document") return "UAN / PF Document";
+    if (documentType === "signed_offer_letter") return "Signed Offer Letter";
     return "Other Document";
   }
 

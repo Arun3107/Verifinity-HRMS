@@ -80,7 +80,7 @@ export default function EmployeeListPage() {
   }
 
   const filtered = employees.filter((employee) => {
-    const matchesSearch = `${employee.full_name} ${employee.verifinity_email}`
+    const matchesSearch = `${employee.employee_code || ""} ${employee.full_name} ${employee.verifinity_email}`
       .toLowerCase()
       .includes(search.toLowerCase());
 
@@ -463,10 +463,10 @@ export default function EmployeeListPage() {
                 textTransform: "uppercase",
               }}
             >
+              <th style={{ padding: "14px 16px" }}>Emp ID</th>
               <th style={{ padding: "14px 16px" }}>Name</th>
               <th style={{ padding: "14px 16px" }}>Email</th>
               <th style={{ padding: "14px 16px" }}>Designation</th>
-              <th style={{ padding: "14px 16px" }}>Role</th>
               <th style={{ padding: "14px 16px" }}>Employment</th>
               <th style={{ padding: "14px 16px" }}>Onboarding</th>
               <th style={{ padding: "14px 16px" }}>Action</th>
@@ -500,6 +500,9 @@ export default function EmployeeListPage() {
                         : "#ffffff",
                   }}
                 >
+                  <td style={{ padding: "16px", fontWeight: 750 }}>
+                    {employee.employee_code || "-"}
+                  </td>
                   <td
                     style={{
                       padding: "16px",
@@ -514,9 +517,6 @@ export default function EmployeeListPage() {
                   </td>
                   <td style={{ padding: "16px" }}>
                     {employee.designation || "-"}
-                  </td>
-                  <td style={{ padding: "16px", textTransform: "capitalize" }}>
-                    {employee.role}
                   </td>
                   <td style={{ padding: "16px" }}>
                     <span

@@ -79,11 +79,11 @@ export async function getEmployees() {
     .select(
       `
       id,
+      employee_code,
       full_name,
       verifinity_email,
       designation,
       employment_status,
-      role,
       onboarding_status,
       onboarding_submitted_at,
       onboarding_reviewed_at,
@@ -152,6 +152,49 @@ export async function createEmployeeProfile(payload) {
         balanceError.message,
       );
     }
+  }
+
+  return { data, employeeId };
+}
+
+export async function uploadEmployeeSignedOfferLetter(employeeId, file) {
+  if (!employeeId) {
+    throw new Error("Create the employee before uploading the offer letter.");
+  }
+
+  if (!file || !ALLOWED_ONBOARDING_DOCUMENT_TYPES.has(file.type)) {
+    throw new Error("Upload the signed offer letter as a PDF, JPG, or PNG file.");
+  }
+
+  if (file.size > MAX_ONBOARDING_DOCUMENT_SIZE) {
+    throw new Error("Signed offer letter size must be 5 MB or less.");
+  }
+
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const filePath = `${employeeId}/signed_offer_letter/${Date.now()}-${safeFileName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("employee-documents")
+    .upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: false,
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data, error: registrationError } = await supabase.rpc(
+    "register_employee_signed_offer_letter",
+    {
+      p_employee_id: employeeId,
+      p_file_name: file.name,
+      p_file_path: filePath,
+      p_storage_bucket: "employee-documents",
+    },
+  );
+
+  if (registrationError) {
+    await supabase.storage.from("employee-documents").remove([filePath]);
+    throw registrationError;
   }
 
   return data;
