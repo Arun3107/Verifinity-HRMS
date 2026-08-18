@@ -7,6 +7,7 @@ import {
   UserRound,
   Briefcase,
   CalendarDays,
+  FileUp,
   FileText,
   Save,
   WalletCards,
@@ -23,6 +24,7 @@ import {
   getEmployeeOnboardingHistory,
   requestEmployeeOnboardingChanges,
   updateEmployeeEmploymentInfo,
+  uploadEmployeeSignedOfferLetter,
 } from "../../services/employeeService";
 import {
   getEmployeeLeaveBalance,
@@ -312,6 +314,7 @@ export default function EmployeeDetailsPage() {
   const [departments, setDepartments] = useState([]);
   const [managers, setManagers] = useState([]);
   const [savingEmployment, setSavingEmployment] = useState(false);
+  const [offerLetterUploading, setOfferLetterUploading] = useState(false);
   const [successText, setSuccessText] = useState("");
   const [leaveBalances, setLeaveBalances] = useState([]);
   const [leaveRequests, setLeaveRequests] = useState([]);
@@ -474,6 +477,13 @@ export default function EmployeeDetailsPage() {
   ].filter((tab) => !tab.roles || tab.roles.includes(role));
 
   const requiredDocumentStatus = hasRequiredEmployeeDocuments(documents);
+  const signedOfferLetter = documents.find(
+    (document) =>
+      document.document_type === "signed_offer_letter" && document.is_current,
+  );
+  const onboardingDocuments = documents.filter(
+    (document) => document.document_type !== "signed_offer_letter",
+  );
   const pendingPayload = employee.pending_change?.payload || null;
   const approvedPayrollDetails = employee.approved_payroll_details || {};
 
@@ -578,6 +588,34 @@ export default function EmployeeDetailsPage() {
     } catch (error) {
       console.error(error);
       alert("Unable to open document.");
+    }
+  }
+
+  async function handleOfferLetterUpload(file) {
+    if (!file) return;
+
+    setOfferLetterUploading(true);
+    setSuccessText("");
+    setErrorText("");
+
+    try {
+      const uploadedDocument = await uploadEmployeeSignedOfferLetter(
+        employee.id,
+        file,
+      );
+
+      setDocuments((current) => [
+        uploadedDocument,
+        ...current.filter(
+          (document) => document.document_type !== "signed_offer_letter",
+        ),
+      ]);
+      setSuccessText("Signed offer letter uploaded successfully.");
+    } catch (error) {
+      console.error(error);
+      setErrorText(error.message);
+    } finally {
+      setOfferLetterUploading(false);
     }
   }
 
@@ -845,6 +883,7 @@ export default function EmployeeDetailsPage() {
                 {getOnboardingLabel(employee.onboarding_status)}
               </div>
             </div>
+
           </div>
         </div>
       </div>
@@ -2155,6 +2194,105 @@ export default function EmployeeDetailsPage() {
               alignItems: "center",
               gap: 16,
               flexWrap: "wrap",
+              marginBottom: 14,
+              padding: 16,
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 14,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 11,
+                  display: "grid",
+                  placeItems: "center",
+                  background: "#dbeafe",
+                  color: "#1d4ed8",
+                }}
+              >
+                <FileText size={19} />
+              </div>
+              <div>
+                <div style={{ color: "#0f172a", fontWeight: 850 }}>
+                  Signed Offer Letter
+                </div>
+                <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>
+                  {signedOfferLetter
+                    ? signedOfferLetter.file_name
+                    : "No signed offer letter uploaded"}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {signedOfferLetter && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleViewDocument(signedOfferLetter.file_path)
+                  }
+                  style={{
+                    border: "1px solid #93c5fd",
+                    borderRadius: 10,
+                    padding: "9px 13px",
+                    background: "#ffffff",
+                    color: "#1d4ed8",
+                    cursor: "pointer",
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  View
+                </button>
+              )}
+
+              {["admin", "hr"].includes(role) && (
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    borderRadius: 10,
+                    padding: "10px 14px",
+                    background: "#2563eb",
+                    color: "#ffffff",
+                    cursor: offerLetterUploading ? "not-allowed" : "pointer",
+                    opacity: offerLetterUploading ? 0.65 : 1,
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                >
+                  <FileUp size={16} />
+                  {offerLetterUploading
+                    ? "Uploading..."
+                    : signedOfferLetter
+                      ? "Replace"
+                      : "Upload"}
+                  <input
+                    type="file"
+                    hidden
+                    disabled={offerLetterUploading}
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    onChange={(event) => {
+                      handleOfferLetterUpload(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 16,
+              flexWrap: "wrap",
               marginBottom: 18,
               padding: 14,
               background: "#f8fafc",
@@ -2189,7 +2327,7 @@ export default function EmployeeDetailsPage() {
           </div>
           {documentsLoading ? (
             <SectionSkeleton rows={3} compact />
-          ) : documents.length === 0 ? (
+          ) : onboardingDocuments.length === 0 ? (
             <div
               style={{
                 color: "#64748b",
@@ -2199,7 +2337,7 @@ export default function EmployeeDetailsPage() {
                 padding: 18,
               }}
             >
-              No documents uploaded.
+              No onboarding documents uploaded.
             </div>
           ) : (
             <div
@@ -2209,7 +2347,7 @@ export default function EmployeeDetailsPage() {
                 overflow: "hidden",
               }}
             >
-              {documents.map((document) => (
+              {onboardingDocuments.map((document) => (
                 <div
                   key={document.id}
                   style={{

@@ -79,20 +79,34 @@ export default function EmployeeListPage() {
     return { ...base, background: "#fef3c7", color: "#92400e" };
   }
 
-  const filtered = employees.filter((employee) => {
-    const matchesSearch = `${employee.employee_code || ""} ${employee.full_name} ${employee.verifinity_email}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
+  const filtered = employees
+    .filter((employee) => {
+      const matchesSearch =
+        `${employee.employee_code || ""} ${employee.full_name} ${employee.verifinity_email}`
+          .toLowerCase()
+          .includes(search.toLowerCase());
 
-    const matchesOnboarding =
-      onboardingFilter === "all" ||
-      (employee.onboarding_status || "invited") === onboardingFilter;
+      const matchesOnboarding =
+        onboardingFilter === "all" ||
+        (employee.onboarding_status || "invited") === onboardingFilter;
 
-    const matchesView =
-      viewMode === "all" || employee.onboarding_status === "submitted";
+      const matchesView =
+        viewMode === "all" || employee.onboarding_status === "submitted";
 
-    return matchesSearch && matchesOnboarding && matchesView;
-  });
+      return matchesSearch && matchesOnboarding && matchesView;
+    })
+    .sort((firstEmployee, secondEmployee) => {
+      const firstEmployeeCode = firstEmployee.employee_code?.trim();
+      const secondEmployeeCode = secondEmployee.employee_code?.trim();
+
+      if (!firstEmployeeCode) return secondEmployeeCode ? 1 : 0;
+      if (!secondEmployeeCode) return -1;
+
+      return firstEmployeeCode.localeCompare(secondEmployeeCode, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
 
   const totalEmployees = employees.length;
   const activeEmployees = employees.filter(
