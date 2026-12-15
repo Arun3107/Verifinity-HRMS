@@ -174,11 +174,16 @@ export async function recalculateLeaveBalances(employeeId = null) {
  * Create Holiday
  */
 export async function createHoliday(payload) {
-  const { data: existingHoliday, error: lookupError } = await supabase
+  // A date can be a holiday once per site (client_site_id null = company-wide).
+  let lookup = supabase
     .from("holiday_calendar")
     .select("id")
-    .eq("holiday_date", payload.holiday_date)
-    .maybeSingle();
+    .eq("holiday_date", payload.holiday_date);
+  lookup = payload.client_site_id
+    ? lookup.eq("client_site_id", payload.client_site_id)
+    : lookup.is("client_site_id", null);
+
+  const { data: existingHoliday, error: lookupError } = await lookup.maybeSingle();
 
   if (lookupError) throw lookupError;
 
@@ -235,16 +240,37 @@ export async function deleteHoliday(id) {
 /**
  * Holiday Calendar
  */
-export async function getHolidayCalendar() {
-  const { data, error } = await supabase
+export async function getHolidayCalendar({ siteId } = {}) {
+  // siteId: a client site id, null for company-wide only, undefined for every holiday.
+  let query = supabase
     .from("holiday_calendar")
     .select("*")
     .eq("is_active", true)
     .order("holiday_date");
 
+  if (siteId === null) query = query.is("client_site_id", null);
+  else if (siteId) query = query.eq("client_site_id", siteId);
+
+  const { data, error } = await query;
+
   if (error) throw error;
 
   return data || [];
+}
+
+/**
+ * Holidays that apply to the signed-in employee (their client site's calendar,
+ * or the company-wide one when they have no assignment).
+ */
+export async function getMyHolidays(startDate, endDate) {
+  const { data, error } = await supabase.rpc("get_my_holidays", {
+    p_start_date: startDate,
+    p_end_date: endDate,
+  });
+
+  if (error) throw error;
+
+  return (data || []).map((row) => ({ holiday_date: row.holiday_date, name: row.name }));
 }
 
 /**

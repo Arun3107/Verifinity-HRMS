@@ -245,6 +245,16 @@ begin
     v_week_start := v_week_start + 7;
   end loop;
 
+  -- Days the employee already filled in are kept by the generator, so recompute their
+  -- site / paid / billable hours explicitly. Approved and locked weeks stay frozen.
+  update public.timesheet_entries
+  set updated_at = now()
+  from public.timesheet_weeks
+  where timesheet_weeks.id = timesheet_entries.week_id
+    and timesheet_entries.employee_id = v_employee_id
+    and timesheet_entries.work_date between v_from and v_to
+    and timesheet_weeks.status in ('draft', 'returned', 'submitted');
+
   return coalesce(new, old);
 end;
 $$;

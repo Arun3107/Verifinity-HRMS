@@ -16,8 +16,8 @@ import { PageSkeleton } from "../../components/common/LoadingSkeleton";
 import {
   cancelLeaveRequest,
   createLeaveRequest,
-  getHolidayCalendar,
   getLeaveTypes,
+  getMyHolidays,
   getMyLeaveBalance,
   getMyLeaveRequests,
   updateLeaveRequest,
@@ -308,7 +308,11 @@ export default function MyLeavePage() {
       const [typesData, holidaysData, balancesData, requestsData] =
         await Promise.all([
           getLeaveTypes(),
-          getHolidayCalendar(),
+          // Only the holidays that apply to this employee's client site.
+          getMyHolidays(
+            new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+            new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+          ),
           getMyLeaveBalance(),
           getMyLeaveRequests(),
         ]);

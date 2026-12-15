@@ -5,6 +5,7 @@ import {
   Clock,
   CalendarDays,
   Building2,
+  Briefcase,
   BarChart3,
   ShieldCheck,
   UserRound,
@@ -63,6 +64,12 @@ const adminLinks = [
     label: "Departments",
     path: "/departments",
     icon: Building2,
+    roles: ["admin", "hr"],
+  },
+  {
+    label: "Clients & Sites",
+    path: "/clients",
+    icon: Briefcase,
     roles: ["admin", "hr"],
   },
   {

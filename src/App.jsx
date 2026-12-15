@@ -14,6 +14,7 @@ import MyLeavePage from "./pages/leave/MyLeavePage";
 import ManagerLeavePage from "./pages/leave/ManagerLeavePage";
 import DepartmentsPage from "./pages/admin/DepartmentsPage";
 import HolidayManagementPage from "./pages/admin/HolidayManagementPage";
+import ClientsPage from "./pages/admin/ClientsPage";
 import ReportsPage from "./pages/reports/ReportsPage";
 import MyTimesheetPage from "./pages/timesheets/MyTimesheetPage";
 import TimesheetReviewPage from "./pages/timesheets/TimesheetReviewPage";
@@ -69,6 +70,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={["admin", "hr"]}>
                 <DepartmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/clients"
+            element={
+              <ProtectedRoute allowedRoles={["admin", "hr"]}>
+                <ClientsPage />
               </ProtectedRoute>
             }
           />

@@ -128,4 +128,30 @@ select 'late client approval' as scenario,
 from public.timesheet_entries
 where employee_id = '00000000-0000-0000-0000-0000000000b3' and work_date = '2026-12-11';
 
+-- Assignment added AFTER the employee entered hours: filled days pick up the site
+-- and become billable. Uses the payroll user (b5), who has no other setup here.
+do $$
+declare v_version uuid;
+begin
+  insert into public.employee_schedule_versions (employee_id, working_timezone, effective_from, status, created_by)
+  values ('00000000-0000-0000-0000-0000000000b5', 'Asia/Kolkata', '2026-01-01', 'approved', '00000000-0000-0000-0000-0000000000b5')
+  returning id into v_version;
+  insert into public.employee_schedule_days (schedule_version_id, iso_weekday, is_working_day, login_time, logout_time)
+  select v_version, d, d <= 5, case when d <= 5 then time '09:00' end, case when d <= 5 then time '17:00' end
+  from generate_series(1, 7) as d;
+end $$;
+select public.generate_timesheet_week('00000000-0000-0000-0000-0000000000b5', '2026-12-07') is not null as generated_payroll;
+update public.timesheet_entries
+set actual_login_at = scheduled_login_at, actual_logout_at = scheduled_logout_at,
+    day_status = 'worked', manually_modified = true
+where employee_id = '00000000-0000-0000-0000-0000000000b5' and work_date = '2026-12-07';
+insert into public.employee_assignments (employee_id, client_site_id, effective_from)
+values ('00000000-0000-0000-0000-0000000000b5', '00000000-0000-0000-0000-0000000c0011', '2026-12-01');
+
+select 'late assignment recomputes filled days' as scenario,
+       case when billable_hours = 8 and client_site_id = '00000000-0000-0000-0000-0000000c0011'
+            then 'PASS' else 'FAIL' end as result, billable_hours
+from public.timesheet_entries
+where employee_id = '00000000-0000-0000-0000-0000000000b5' and work_date = '2026-12-07';
+
 rollback;

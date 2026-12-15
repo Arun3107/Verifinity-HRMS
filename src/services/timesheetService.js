@@ -125,6 +125,7 @@ async function loadTimesheetWeek(employeeId, weekStart) {
       approved_at,
       locked_by,
       locked_at,
+      auto_closed_at,
       created_at,
       updated_at,
       employee:profiles!timesheet_weeks_employee_id_fkey (
@@ -165,6 +166,13 @@ async function loadTimesheetWeek(employeeId, weekStart) {
       actual_login_at,
       actual_logout_at,
       hours_worked,
+      paid_hours,
+      billable_hours,
+      overtime_hours,
+      holiday_work_hours,
+      leave_hours,
+      is_holiday,
+      client_site_id,
       day_status,
       leave_request_id,
       leave_type_id,
@@ -223,6 +231,27 @@ export async function updateTimesheetEntry(entryId, payload) {
     p_actual_logout_local: payload.actualLogoutLocal,
     p_employee_remarks: payload.remarks || "",
     p_edit_reason: payload.editReason || "",
+  });
+
+  if (error) throw error;
+  return data;
+}
+
+export async function submitTimesheetWeek(weekId) {
+  const { data, error } = await supabase.rpc("submit_timesheet_week", {
+    p_week_id: weekId,
+  });
+
+  if (error) throw error;
+  return data;
+}
+
+/** Admin/HR only. action: "approve" or "return" (return needs comments). */
+export async function reviewTimesheetWeek(weekId, action, comments = "") {
+  const { data, error } = await supabase.rpc("review_timesheet_week", {
+    p_week_id: weekId,
+    p_action: action,
+    p_comments: comments,
   });
 
   if (error) throw error;
@@ -307,6 +336,7 @@ export async function getTimesheetReviewWeeks({
       week_end,
       status,
       submitted_at,
+      auto_closed_at,
       manager_comments,
       approved_by,
       approved_at,
@@ -349,6 +379,13 @@ export async function getTimesheetReviewWeeks({
       actual_login_at,
       actual_logout_at,
       hours_worked,
+      paid_hours,
+      billable_hours,
+      overtime_hours,
+      holiday_work_hours,
+      leave_hours,
+      is_holiday,
+      client_site_id,
       day_status,
       is_full_day_leave,
       employee_remarks,
