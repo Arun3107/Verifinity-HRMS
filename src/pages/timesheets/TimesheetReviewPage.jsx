@@ -27,6 +27,7 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import {
   attachmentCount,
+  displayDayStatus,
   formatTimeInTimezone,
   formatTimesheetDate,
   generateAllTimesheets,
@@ -297,7 +298,7 @@ export default function TimesheetReviewPage() {
   const [statusFilter, setStatusFilter] = useState("submitted");
   const [returnComments, setReturnComments] = useState({});
   const [employeeFilter, setEmployeeFilter] = useState("");
-  const [modifiedOnly, setModifiedOnly] = useState(false);
+  const [correctedOnly, setCorrectedOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [weeks, setWeeks] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -400,12 +401,12 @@ export default function TimesheetReviewPage() {
         !query ||
         week.employee?.full_name?.toLowerCase().includes(query) ||
         week.employee?.employee_code?.toLowerCase().includes(query);
-      const matchesModified =
-        !modifiedOnly ||
-        (week.entries || []).some((entry) => entry.manually_modified);
-      return matchesEmployee && matchesSearch && matchesModified;
+      const matchesCorrected =
+        !correctedOnly ||
+        (week.entries || []).some((entry) => entry.entry_source === "admin_corrected");
+      return matchesEmployee && matchesSearch && matchesCorrected;
     });
-  }, [employeeFilter, isAdmin, modifiedOnly, profile?.id, search, weeks]);
+  }, [employeeFilter, isAdmin, correctedOnly, profile?.id, search, weeks]);
 
   const summary = useMemo(
     () =>
@@ -416,23 +417,19 @@ export default function TimesheetReviewPage() {
             (sum, entry) => sum + Number(entry.hours_worked || 0),
             0,
           );
-          result.modified += entries.filter(
-            (entry) => entry.manually_modified,
-          ).length;
           result.leave += entries.filter(
             (entry) => entry.leave_type,
           ).length;
+          // Scheduled working days that are past and still have no hours.
           result.missing += entries.filter(
             (entry) =>
               entry.day_status === "missing_entry" &&
-              !entry.leave_type &&
-              !["upcoming", "approved_leave", "loss_of_pay"].includes(
-                entry.day_status,
-              ),
+              entry.scheduled_login_at &&
+              !entry.leave_type,
           ).length;
           return result;
         },
-        { hours: 0, modified: 0, leave: 0, missing: 0 },
+        { hours: 0, leave: 0, missing: 0 },
       ),
     [filteredWeeks],
   );
@@ -595,8 +592,8 @@ export default function TimesheetReviewPage() {
             />
             <Metric
               icon={AlertTriangle}
-              label="Modified Entries"
-              value={summary.modified}
+              label="Days Without Hours"
+              value={summary.missing}
               tone="#ea580c"
               background="#fff7ed"
             />
@@ -723,11 +720,11 @@ export default function TimesheetReviewPage() {
             >
               <input
                 type="checkbox"
-                checked={modifiedOnly}
-                onChange={(event) => setModifiedOnly(event.target.checked)}
+                checked={correctedOnly}
+                onChange={(event) => setCorrectedOnly(event.target.checked)}
                 style={{ width: 16, height: 16, accentColor: "#4f46e5" }}
               />
-              Modified entries only
+              Corrected by Admin/HR only
             </label>
           </div>
 
@@ -909,7 +906,7 @@ export default function TimesheetReviewPage() {
                                 <tr
                                   key={entry.id}
                                   style={{
-                                    background: entry.manually_modified
+                                    background: entry.entry_source === "admin_corrected"
                                       ? "#fff7ed"
                                       : "#ffffff",
                                   }}
@@ -948,9 +945,9 @@ export default function TimesheetReviewPage() {
                                       "-"}
                                   </td>
                                   <td style={tableCellStyle}>
-                                    <Badge status={entry.day_status}>
+                                    <Badge status={displayDayStatus(entry)}>
                                       {entry.leave_type?.name ||
-                                        entry.day_status.replaceAll("_", " ")}
+                                        displayDayStatus(entry).replaceAll("_", " ")}
                                     </Badge>
                                   </td>
                                   <td

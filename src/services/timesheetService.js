@@ -621,3 +621,58 @@ export function formatFileSize(bytes) {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+// Days outside any work schedule are stored as missing_entry; show them as not scheduled.
+export function displayDayStatus(entry) {
+  if (
+    entry?.day_status === "missing_entry" &&
+    !entry.scheduled_login_at &&
+    !entry.actual_login_at
+  ) {
+    return "not_scheduled";
+  }
+  return entry?.day_status;
+}
+
+// Month a week belongs to: the month of its Thursday (ISO-week convention), so a week that
+// spans two months counts toward the month holding most of its days.
+export function weekMonthKey(weekStart) {
+  const date = parseDateKey(weekStart);
+  date.setDate(date.getDate() + 3);
+  return toDateKey(new Date(date.getFullYear(), date.getMonth(), 1));
+}
+
+// Totals for one employee's entries in a calendar month (only weeks already generated).
+export async function getMonthTotals(employeeId, monthKey) {
+  const start = parseDateKey(monthKey);
+  const end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+
+  const { data, error } = await supabase
+    .from("timesheet_entries")
+    .select(
+      "hours_worked, paid_hours, billable_hours, overtime_hours, holiday_work_hours, day_status, scheduled_login_at, leave_type_id",
+    )
+    .eq("employee_id", employeeId)
+    .gte("work_date", monthKey)
+    .lte("work_date", toDateKey(end));
+
+  if (error) throw error;
+
+  const sum = (field) =>
+    (data || []).reduce((total, row) => total + Number(row[field] || 0), 0);
+
+  return {
+    worked: sum("hours_worked"),
+    paid: sum("paid_hours"),
+    billable: sum("billable_hours"),
+    overtime: sum("overtime_hours") + sum("holiday_work_hours"),
+    missingDays: (data || []).filter(
+      (row) =>
+        row.day_status === "missing_entry" &&
+        row.scheduled_login_at &&
+        !row.leave_type_id,
+    ).length,
+    lossOfPayDays: (data || []).filter((row) => row.day_status === "loss_of_pay")
+      .length,
+  };
+}

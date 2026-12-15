@@ -72,6 +72,7 @@ export default function TimesheetBulkEditModal({ entries, onClose, onSaved }) {
 
     setSaving(true);
     const failures = [];
+    const failedIds = new Set();
     for (const [index, entry] of selectedEntries.entries()) {
       setProgress(`Saving ${index + 1} of ${selectedEntries.length}...`);
       try {
@@ -83,6 +84,7 @@ export default function TimesheetBulkEditModal({ entries, onClose, onSaved }) {
       } catch (error) {
         console.error(error);
         failures.push(`${formatTimesheetDate(entry.work_date)}: ${error.message || "not saved"}`);
+        failedIds.add(entry.id);
       }
     }
     setProgress("");
@@ -90,8 +92,9 @@ export default function TimesheetBulkEditModal({ entries, onClose, onSaved }) {
     await onSaved();
 
     if (failures.length) {
+      setSelectedIds(failedIds);
       setErrorText(
-        `${selectedEntries.length - failures.length} of ${selectedEntries.length} day(s) saved. Not saved: ${failures.join("; ")}`,
+        `${selectedEntries.length - failures.length} of ${selectedEntries.length} day(s) saved. Not saved: ${failures.join("; ")}. Only the days not saved are still selected.`,
       );
       return;
     }

@@ -22,13 +22,16 @@ import {
   formatTimeInTimezone,
   formatTimesheetDate,
   attachmentCount,
+  displayDayStatus,
   getEmployeeSchedules,
+  getMonthTotals,
   getTimesheetWeek,
   getWeekEndKey,
   getWeekStartKey,
   shiftWeekKey,
   submitTimesheetWeek,
   unassignedBillableNote,
+  weekMonthKey,
 } from "../../services/timesheetService";
 
 const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
@@ -80,6 +83,7 @@ const DAY_STATUS_LABELS = {
   not_joined: "Not Joined",
   after_last_working_date: "After Last Working Date",
   missing_entry: "Missing Entry",
+  not_scheduled: "Not Scheduled",
   upcoming: "Upcoming",
 };
 
@@ -241,6 +245,7 @@ export default function MyTimesheetPage() {
   const [editingEntry, setEditingEntry] = useState(null);
   const [bulkEditing, setBulkEditing] = useState(false);
   const [attachmentsEntry, setAttachmentsEntry] = useState(null);
+  const [monthTotals, setMonthTotals] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -273,6 +278,23 @@ export default function MyTimesheetPage() {
       console.error(error);
     }
   }, [weekStart]);
+
+  // Month-to-date totals for the month this week belongs to; reloads whenever the week does.
+  useEffect(() => {
+    if (!week?.employee_id || !week?.week_start) return undefined;
+    let active = true;
+    const monthKey = weekMonthKey(week.week_start);
+
+    getMonthTotals(week.employee_id, monthKey)
+      .then((result) => {
+        if (active) setMonthTotals({ ...result, monthKey });
+      })
+      .catch((error) => console.error(error));
+
+    return () => {
+      active = false;
+    };
+  }, [week]);
 
   useEffect(() => {
     let active = true;
@@ -664,6 +686,46 @@ export default function MyTimesheetPage() {
         />
       </div>
 
+      {monthTotals && (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "6px 18px",
+            marginTop: 12,
+            padding: "10px 14px",
+            border: "1px solid #e2e8f0",
+            borderRadius: 12,
+            background: "#ffffff",
+            color: "#334155",
+            fontSize: 12,
+          }}
+        >
+          <strong style={{ color: "#0f172a" }}>
+            {new Date(`${monthTotals.monthKey}T00:00:00`).toLocaleDateString(
+              "en-GB",
+              { month: "long", year: "numeric" },
+            )}{" "}
+            month total
+          </strong>
+          <span>Worked {hours(monthTotals.worked)} h</span>
+          <span>Paid {hours(monthTotals.paid)} h</span>
+          <span>Billable {hours(monthTotals.billable)} h</span>
+          <span>OT / Holiday {hours(monthTotals.overtime)} h</span>
+          {monthTotals.missingDays > 0 && (
+            <span style={{ color: "#b91c1c", fontWeight: 750 }}>
+              {monthTotals.missingDays} day(s) without hours
+            </span>
+          )}
+          {monthTotals.lossOfPayDays > 0 && (
+            <span style={{ color: "#b91c1c", fontWeight: 750 }}>
+              {monthTotals.lossOfPayDays} loss-of-pay day(s)
+            </span>
+          )}
+        </div>
+      )}
+
       <div
         style={{
           marginTop: 12,
@@ -870,11 +932,11 @@ export default function MyTimesheetPage() {
                       </td>
                       <td style={tableCellStyle}>
                         <StatusBadge
-                          status={entry.day_status}
+                          status={displayDayStatus(entry)}
                           label={
                             entry.leave_type?.name ||
                             entry.holiday?.name ||
-                            DAY_STATUS_LABELS[entry.day_status]
+                            DAY_STATUS_LABELS[displayDayStatus(entry)]
                           }
                         />
                       </td>
