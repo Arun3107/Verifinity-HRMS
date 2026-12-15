@@ -3,8 +3,9 @@
 -- * Timesheets are no longer auto-approved. Weeks stay draft until the employee submits;
 --   only Admin/HR approve or return them (managers can still view their team's weeks).
 -- * Friday: a reminder is queued for every unsubmitted current week.
--- * Monday: for last week's unsubmitted timesheets, scheduled working days with no hours
---   (and no leave or holiday) become loss of pay; days with hours are kept. HR gets a summary.
+-- * Monday: for last week's unsubmitted timesheets, scheduled working days (no leave or holiday)
+--   that have no hours, or only auto-filled hours the employee never edited, become loss of pay.
+--   Days the employee edited are kept. HR gets a summary.
 -- * Emails go to public.notification_outbox. Sending is done by the send-notifications
 --   Edge Function once an email provider is configured; until then rows stay 'pending'.
 
@@ -250,7 +251,7 @@ begin
       v_week.verifinity_email,
       format('Reminder: submit your timesheet for %s – %s',
              to_char(v_week.week_start, 'DD Mon'), to_char(v_week.week_end, 'DD Mon YYYY')),
-      format(E'Hi %s,\n\nYour timesheet for %s – %s has not been submitted yet. Please review your hours and submit it today.\n\nTimesheets still unsubmitted on Monday will have scheduled days with no hours recorded as loss of pay.',
+      format(E'Hi %s,\n\nYour timesheet for %s – %s has not been submitted yet. Please review your hours and submit it today.\n\nIf it is still unsubmitted on Monday, working days you have not confirmed will be recorded as loss of pay.',
              v_week.full_name, to_char(v_week.week_start, 'DD Mon'), to_char(v_week.week_end, 'DD Mon YYYY')),
       jsonb_build_object('week_id', v_week.id, 'week_start', v_week.week_start),
       format('timesheet_reminder:%s', v_week.id)
@@ -302,14 +303,18 @@ begin
     set day_status = 'loss_of_pay',
         entry_source = 'system',
         manually_modified = true,
-        edit_reason = 'Timesheet not submitted by Monday: no hours recorded for this scheduled day.',
+        edit_reason = 'Timesheet not submitted by Monday: day not confirmed by the employee.',
         last_modified_at = now(),
         updated_at = now()
     where timesheet_entries.week_id = v_week.id
       and timesheet_entries.scheduled_login_at is not null
       and timesheet_entries.holiday_id is null
       and timesheet_entries.leave_request_id is null
-      and timesheet_entries.actual_login_at is null;
+      and (
+        timesheet_entries.actual_login_at is null
+        -- Only auto-filled schedule hours: never confirmed or edited by the employee.
+        or timesheet_entries.manually_modified = false
+      );
 
     get diagnostics v_days = row_count;
 
@@ -340,7 +345,7 @@ begin
         v_hr.id,
         v_hr.verifinity_email,
         format('%s timesheet(s) not submitted for week of %s', v_weeks, to_char(v_week_start, 'DD Mon YYYY')),
-        format(E'These timesheets for %s – %s were not submitted by Monday. Scheduled days with no hours have been marked loss of pay; days with hours were kept.\n\n%s\nEmployees can still submit; Admin/HR can correct individual days.',
+        format(E'These timesheets for %s – %s were not submitted by Monday. Scheduled working days the employee had not confirmed have been marked loss of pay; days they edited were kept.\n\n%s\nEmployees can still submit; Admin/HR can correct individual days.',
                to_char(v_week_start, 'DD Mon'), to_char(v_week_start + 6, 'DD Mon YYYY'), v_summary),
         jsonb_build_object('week_start', v_week_start, 'weeks', v_weeks),
         format('timesheet_lop_hr_summary:%s:%s', v_week_start, v_hr.id)

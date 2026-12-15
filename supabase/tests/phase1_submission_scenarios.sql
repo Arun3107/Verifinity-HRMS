@@ -29,10 +29,15 @@ select '1. new week is draft' as scenario,
 from public.timesheet_weeks
 where employee_id = '00000000-0000-0000-0000-0000000000b4' and week_start = '2026-12-07';
 
--- The manager clears Tuesday's hours (simulates a day with nothing recorded).
+-- The manager clears Tuesday's hours and edits Wednesday; Mon/Thu/Fri keep only auto-filled hours.
 update public.timesheet_entries
 set actual_login_at = null, actual_logout_at = null, day_status = 'missing_entry', manually_modified = true
 where employee_id = '00000000-0000-0000-0000-0000000000b3' and work_date = '2026-12-08';
+
+update public.timesheet_entries
+set actual_login_at = '2026-12-09 10:00 Asia/Kolkata', actual_logout_at = '2026-12-09 18:00 Asia/Kolkata',
+    day_status = 'modified', manually_modified = true
+where employee_id = '00000000-0000-0000-0000-0000000000b3' and work_date = '2026-12-09';
 
 -- 2. Friday: both unsubmitted weeks get one reminder each; re-running queues nothing new.
 select public.queue_timesheet_reminders('2026-12-11') ->> 'reminders_queued' as queued_first_run;
@@ -45,11 +50,12 @@ select public.queue_timesheet_reminders('2026-12-11') ->> 'reminders_queued' as 
 update public.timesheet_weeks set status = 'submitted', submitted_at = now(), submitted_by = employee_id
 where employee_id = '00000000-0000-0000-0000-0000000000b4' and week_start = '2026-12-07';
 
--- 3. Monday: only the manager's unsubmitted week is processed; only the empty Tuesday becomes LOP.
+-- 3. Monday: only the manager's unsubmitted week is processed. Unconfirmed days (Mon, Thu, Fri)
+--    and the empty Tuesday become LOP; the edited Wednesday is kept.
 select public.apply_unsubmitted_timesheet_lop('2026-12-14') ->> 'weeks_with_loss_of_pay' as weeks_lop;
-select '3. LOP only on empty scheduled day' as scenario,
-       case when count(*) filter (where day_status = 'loss_of_pay') = 1
-             and bool_and(day_status = 'loss_of_pay') filter (where work_date = '2026-12-08')
+select '3. LOP on unconfirmed days only' as scenario,
+       case when count(*) filter (where day_status = 'loss_of_pay') = 4
+             and bool_and(day_status = 'modified') filter (where work_date = '2026-12-09')
             then 'PASS' else 'FAIL' end as result,
        string_agg(work_date || '=' || day_status, ', ' order by work_date) as days
 from public.timesheet_entries
