@@ -95,6 +95,14 @@ from expected x
 left join actual a on a.emp = x.emp and a.work_date = x.work_date
 order by x.emp desc, x.work_date;
 
+-- Leave-day counting uses each employee's own site holidays.
+select 'leave days: India staff, Mon-Thu' as scenario,
+       case when public.calculate_employee_working_leave_days('00000000-0000-0000-0000-0000000000b4', '2026-12-07', '2026-12-10', false, null) = 3
+            then 'PASS' else 'FAIL' end as result; -- India holiday Wed excluded; company and PH holidays count
+select 'leave days: Philippines staff, Mon-Thu' as scenario,
+       case when public.calculate_employee_working_leave_days('00000000-0000-0000-0000-0000000000b3', '2026-12-07', '2026-12-10', false, null) = 3
+            then 'PASS' else 'FAIL' end as result; -- PH holiday Thu excluded
+
 -- Client approval arriving later flips billable on the manager's leave.
 update public.leave_requests set client_approved = true
 where employee_id = '00000000-0000-0000-0000-0000000000b3' and start_date = '2026-12-11';
