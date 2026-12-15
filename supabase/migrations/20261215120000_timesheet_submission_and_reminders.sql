@@ -551,3 +551,136 @@ select cron.schedule('hrms_timesheet_monday_deadline_notice', '0 4 * * 1',
   $$select public.queue_timesheet_notices('timesheet_deadline', current_date)$$);
 select cron.schedule('hrms_timesheet_close_previous_week', '30 18 * * 1',
   $$select public.close_previous_timesheet_week((now() at time zone 'Asia/Kolkata')::date - 1)$$);
+
+-- Clearer message when the week has no scheduled working day (body otherwise unchanged from the baseline).
+CREATE OR REPLACE FUNCTION "public"."submit_timesheet_week"("p_week_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_actor_id uuid;
+  v_actor_role text;
+  v_week public.timesheet_weeks%rowtype;
+  v_previous_status text;
+  v_last_required_date date;
+  v_week_timezone text;
+  v_missing_entries integer;
+  v_action text;
+begin
+  select profiles.id, profiles.role
+  into v_actor_id, v_actor_role
+  from public.profiles
+  where profiles.auth_user_id = auth.uid()
+    and profiles.is_active = true
+  limit 1;
+
+  if v_actor_id is null then
+    raise exception 'No active employee profile is linked to this login.';
+  end if;
+
+  select timesheet_weeks.*
+  into v_week
+  from public.timesheet_weeks
+  where timesheet_weeks.id = p_week_id
+  for update;
+
+  if not found then
+    raise exception 'Timesheet week was not found.';
+  end if;
+
+  if v_week.employee_id <> v_actor_id
+    and v_actor_role not in ('admin', 'hr')
+  then
+    raise exception 'You cannot submit this employee timesheet.';
+  end if;
+
+  if v_week.status not in ('draft', 'returned') then
+    raise exception 'Only a draft or returned timesheet can be submitted.';
+  end if;
+
+  select max(timesheet_entries.work_date)
+    filter (where timesheet_entries.scheduled_login_at is not null)
+  into v_last_required_date
+  from public.timesheet_entries
+  where timesheet_entries.week_id = v_week.id;
+
+  if v_last_required_date is null then
+    raise exception 'No working days are scheduled for this week, so there is nothing to submit. Set a work schedule in My Schedule or ask HR.';
+  end if;
+
+  select timesheet_entries.working_timezone
+  into v_week_timezone
+  from public.timesheet_entries
+  where timesheet_entries.week_id = v_week.id
+    and timesheet_entries.work_date = v_last_required_date
+  limit 1;
+
+  if (now() at time zone coalesce(v_week_timezone, 'UTC'))::date
+    < v_last_required_date
+  then
+    raise exception 'Submit after the final scheduled working day of this week.';
+  end if;
+
+  select count(*)
+  into v_missing_entries
+  from public.timesheet_entries
+  where timesheet_entries.week_id = v_week.id
+    and (
+      timesheet_entries.day_status = 'missing_entry'
+      or (
+        timesheet_entries.scheduled_login_at is not null
+        and timesheet_entries.day_status not in (
+          'company_holiday',
+          'not_joined',
+          'after_last_working_date'
+        )
+        and timesheet_entries.is_full_day_leave = false
+        and (
+          timesheet_entries.actual_login_at is null
+          or timesheet_entries.actual_logout_at is null
+        )
+      )
+    );
+
+  if v_missing_entries > 0 then
+    raise exception 'Complete all scheduled working-day entries before submission.';
+  end if;
+
+  v_previous_status := v_week.status;
+  v_action := case
+    when v_week.employee_id = v_actor_id then 'submitted'
+    else 'submitted_on_behalf'
+  end;
+
+  update public.timesheet_weeks
+  set
+    status = 'submitted',
+    submitted_by = v_actor_id,
+    submitted_at = now(),
+    manager_comments = null,
+    approved_by = null,
+    approved_at = null,
+    updated_at = now()
+  where timesheet_weeks.id = v_week.id
+  returning * into v_week;
+
+  insert into public.timesheet_week_history (
+    week_id,
+    employee_id,
+    action,
+    previous_status,
+    new_status,
+    acted_by
+  )
+  values (
+    v_week.id,
+    v_week.employee_id,
+    v_action,
+    v_previous_status,
+    'submitted',
+    v_actor_id
+  );
+
+  return to_jsonb(v_week);
+end;
+$$;

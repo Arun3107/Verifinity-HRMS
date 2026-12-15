@@ -251,7 +251,8 @@ export default function MyTimesheetPage() {
         }
 
         return (
-          entry.day_status === "missing_entry" ||
+          // Without a schedule every day is stored as missing_entry; only working days count.
+          (entry.day_status === "missing_entry" && entry.scheduled_login_at) ||
           (entry.scheduled_login_at &&
             !entry.is_full_day_leave &&
             entry.day_status !== "company_holiday" &&
@@ -267,6 +268,11 @@ export default function MyTimesheetPage() {
   // The database accepts a submission only after the week's last scheduled working day.
   const workingDaysAhead = (week?.entries || []).some(
     (entry) => entry.day_status === "upcoming" && entry.scheduled_login_at,
+  );
+  // No scheduled working day (no schedule yet, or the whole week is leave or holidays):
+  // there is nothing to fill in or submit.
+  const hasWorkingDays = (week?.entries || []).some(
+    (entry) => entry.scheduled_login_at,
   );
   const submitBlockedReason = workingDaysAhead
     ? "You can submit after the last working day of this week"
@@ -862,13 +868,15 @@ export default function MyTimesheetPage() {
           }}
         >
           <div style={{ fontSize: 12, color: "#64748b", fontWeight: 750 }}>
-            {totals.missing > 0
+            {!hasWorkingDays
+              ? "No working days are scheduled for this week, so there is nothing to submit. If this is wrong, set your schedule in the My Schedule tab or ask HR."
+              : totals.missing > 0
               ? `${totals.missing} working day(s) still need hours`
               : workingDaysAhead
                 ? `Up to date. Submit after the last working day · Billable so far: ${hours(totals.billable)} h`
                 : `Billable this week: ${hours(totals.billable)} h`}
           </div>
-          {isEditable && week?.id && (
+          {isEditable && week?.id && hasWorkingDays && (
             <button
               type="button"
               onClick={handleSubmitWeek}

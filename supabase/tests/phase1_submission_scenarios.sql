@@ -160,6 +160,21 @@ exception when others then
   raise notice '11. manager cannot approve | PASS';
 end $$;
 rollback to savepoint before_manager_review;
+
+-- 12. Admin (no schedule) submitting an empty week gets the clear message.
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a1", "role": "authenticated"}';
+savepoint before_empty_submit;
+do $$
+begin
+  perform public.submit_timesheet_week(w.id)
+  from public.timesheet_weeks w
+  where w.employee_id = '00000000-0000-0000-0000-0000000000b1' and w.week_start = '2026-12-07';
+  raise notice '12. empty week explains itself | FAIL (submitted)';
+exception when others then
+  raise notice '12. empty week explains itself | %',
+    case when sqlerrm like 'No working days are scheduled%' then 'PASS' else 'FAIL: ' || sqlerrm end;
+end $$;
+rollback to savepoint before_empty_submit;
 reset role;
 
 rollback;
