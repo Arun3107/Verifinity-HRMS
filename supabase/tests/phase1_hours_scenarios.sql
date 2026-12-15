@@ -54,6 +54,22 @@ values
 select public.generate_timesheet_week('00000000-0000-0000-0000-0000000000b4', '2026-12-07');
 select public.generate_timesheet_week('00000000-0000-0000-0000-0000000000b3', '2026-12-07');
 
+-- Nothing is pre-filled any more: scheduled days start without hours.
+select 'no pre-filled hours' as scenario,
+       case when count(*) = 0 then 'PASS' else 'FAIL' end as result
+from public.timesheet_entries
+where employee_id in ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000b3')
+  and work_date between '2026-12-07' and '2026-12-13'
+  and actual_login_at is not null;
+
+-- Both people fill in their scheduled days with the scheduled times.
+update public.timesheet_entries
+set actual_login_at = scheduled_login_at, actual_logout_at = scheduled_logout_at,
+    day_status = 'worked', manually_modified = true
+where employee_id in ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000b3')
+  and work_date between '2026-12-07' and '2026-12-13'
+  and day_status = 'missing_entry';
+
 -- Employee edits: Mon 10h (2h overtime), works the India holiday Wed 4h.
 update public.timesheet_entries
 set actual_login_at = '2026-12-07 09:00 Asia/Kolkata', actual_logout_at = '2026-12-07 19:00 Asia/Kolkata',

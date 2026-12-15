@@ -155,7 +155,8 @@ revoke execute on function public.compute_timesheet_entry_hours(),
   public.recompute_entries_after_leave_client_approval()
   from public, anon, authenticated;
 
--- Site-aware timesheet generation: only the holiday lookup changes from the baseline.
+-- Timesheet generation: site-aware holidays, and actual hours are no longer pre-filled
+-- from the schedule (employees must enter them). Otherwise unchanged from the baseline.
 CREATE OR REPLACE FUNCTION "public"."generate_timesheet_week_without_auto_approval"("p_employee_id" "uuid", "p_week_start" "date") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -377,11 +378,13 @@ begin
             v_actual_logout_at := null;
           end if;
         elsif v_scheduled_login_at is not null then
+          -- Phase 1: hours are no longer pre-filled from the schedule. The scheduled
+          -- times are kept as a suggestion; the employee must enter actual hours.
           v_generated_login_at := v_scheduled_login_at;
           v_generated_logout_at := v_scheduled_logout_at;
-          v_actual_login_at := v_scheduled_login_at;
-          v_actual_logout_at := v_scheduled_logout_at;
-          v_day_status := 'worked';
+          v_actual_login_at := null;
+          v_actual_logout_at := null;
+          v_day_status := 'missing_entry';
           v_entry_source := 'schedule_generated';
         elsif v_schedule_version_id is not null then
           v_day_status := 'weekly_off';

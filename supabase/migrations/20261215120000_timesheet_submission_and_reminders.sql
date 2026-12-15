@@ -1,11 +1,14 @@
--- Phase 1: weekly timesheet submission flow, Friday reminders, Monday loss of pay.
+-- Phase 1: weekly timesheet submission flow, reminders and the Monday deadline.
 --
--- * Timesheets are no longer auto-approved. Weeks stay draft until the employee submits;
---   only Admin/HR approve or return them (managers can still view their team's weeks).
--- * Friday: a reminder is queued for every unsubmitted current week.
--- * Monday: for last week's unsubmitted timesheets, scheduled working days (no leave or holiday)
---   that have no hours, or only auto-filled hours the employee never edited, become loss of pay.
---   Days the employee edited are kept. HR gets a summary.
+-- * Employees enter their own hours (nothing is pre-filled) and submit each week.
+--   Weeks are no longer auto-approved; only Admin/HR approve or return them
+--   (managers can still view their team's weeks).
+-- * Friday 15:00 IST: reminder to fill in this week's hours.
+-- * Monday 09:30 IST: deadline notice for last week's timesheet if it isn't submitted.
+-- * End of Monday (00:00 IST Tuesday): last week is closed. Scheduled working days still
+--   without hours (no leave or holiday) become loss of pay, filled hours are kept, and the
+--   week is submitted by the system into the Admin/HR review queue, so the employee can no
+--   longer edit it (Admin/HR can return it). HR gets a summary.
 -- * Emails go to public.notification_outbox. Sending is done by the send-notifications
 --   Edge Function once an email provider is configured; until then rows stay 'pending'.
 
@@ -14,7 +17,9 @@
 -- ---------------------------------------------------------------------------
 create table public.notification_outbox (
   id uuid primary key default gen_random_uuid(),
-  kind text not null check (kind in ('timesheet_reminder', 'timesheet_lop_hr_summary')),
+  kind text not null check (kind in (
+    'timesheet_reminder', 'timesheet_deadline', 'timesheet_closed_hr_summary'
+  )),
   recipient_profile_id uuid references public.profiles(id),
   recipient_email text not null,
   subject text not null,
@@ -43,10 +48,11 @@ revoke insert, update, delete on public.notification_outbox from authenticated;
 -- Week bookkeeping
 -- ---------------------------------------------------------------------------
 alter table public.timesheet_weeks
-  add column lop_applied_at timestamptz,
-  add column reminder_sent_at timestamptz;
+  add column reminder_sent_at timestamptz,
+  add column deadline_notice_sent_at timestamptz,
+  add column auto_closed_at timestamptz;
 
--- System actions (the Monday job) have no human actor.
+-- System actions (the Monday close) have no human actor.
 alter table public.timesheet_week_history alter column acted_by drop not null;
 
 alter table public.timesheet_week_history
@@ -54,7 +60,7 @@ alter table public.timesheet_week_history
 alter table public.timesheet_week_history
   add constraint timesheet_week_history_action_check check (action in (
     'submitted', 'submitted_on_behalf', 'returned', 'approved', 'approved_on_behalf',
-    'unlocked', 'auto_loss_of_pay'
+    'unlocked', 'auto_closed'
   ));
 
 -- ---------------------------------------------------------------------------
@@ -206,30 +212,179 @@ where status = 'approved'
   and approved_by is null
   and week_start >= (current_date - (extract(isodow from current_date)::integer - 1));
 
+
 -- ---------------------------------------------------------------------------
--- Friday reminders
+-- Entering hours
 -- ---------------------------------------------------------------------------
-create or replace function public.queue_timesheet_reminders(p_as_of date default current_date)
+-- Employees enter their own hours on draft/returned weeks. A reason is required only
+-- when Admin/HR change someone's hours. Status: 'worked' when the hours match the
+-- schedule, 'modified' when they differ, 'worked_non_scheduled' on a non-scheduled day.
+create or replace function public.update_timesheet_entry_without_auto_approval(
+  p_entry_id uuid,
+  p_actual_login_local timestamp without time zone,
+  p_actual_logout_local timestamp without time zone,
+  p_employee_remarks text,
+  p_edit_reason text
+)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  v_week_start date := p_as_of - (extract(isodow from p_as_of)::integer - 1);
+  v_actor_id uuid;
+  v_actor_role text;
+  v_entry public.timesheet_entries%rowtype;
+  v_week_status text;
+  v_actual_login_at timestamptz;
+  v_actual_logout_at timestamptz;
+  v_old_value jsonb;
+  v_is_admin_edit boolean;
+  v_new_status text;
+  v_new_source text;
+begin
+  select profiles.id, profiles.role
+  into v_actor_id, v_actor_role
+  from public.profiles
+  where profiles.auth_user_id = auth.uid()
+    and profiles.is_active = true
+  limit 1;
+
+  if v_actor_id is null then
+    raise exception 'No active employee profile is linked to this login.';
+  end if;
+
+  select timesheet_entries.*
+  into v_entry
+  from public.timesheet_entries
+  where timesheet_entries.id = p_entry_id
+  for update;
+
+  if not found then
+    raise exception 'Timesheet entry was not found.';
+  end if;
+
+  select timesheet_weeks.status
+  into v_week_status
+  from public.timesheet_weeks
+  where timesheet_weeks.id = v_entry.week_id;
+
+  if v_entry.employee_id <> v_actor_id and v_actor_role not in ('admin', 'hr') then
+    raise exception 'You cannot edit this timesheet entry.';
+  end if;
+
+  v_is_admin_edit := v_entry.employee_id <> v_actor_id;
+
+  if v_week_status not in ('draft', 'returned') then
+    raise exception 'This timesheet is % and can no longer be edited. Ask Admin/HR to return it.', v_week_status;
+  end if;
+
+  if v_entry.is_full_day_leave then
+    raise exception 'A full-day approved leave entry does not take work hours.';
+  end if;
+
+  if v_entry.work_date > (now() at time zone v_entry.working_timezone)::date then
+    raise exception 'Hours cannot be entered for a future date.';
+  end if;
+
+  if p_actual_login_local is null or p_actual_logout_local is null then
+    raise exception 'Both start and end times are required.';
+  end if;
+
+  v_actual_login_at := p_actual_login_local at time zone v_entry.working_timezone;
+  v_actual_logout_at := p_actual_logout_local at time zone v_entry.working_timezone;
+
+  if v_actual_logout_at <= v_actual_login_at then
+    raise exception 'End time must be after start time.';
+  end if;
+
+  if v_is_admin_edit and nullif(trim(p_edit_reason), '') is null then
+    raise exception 'A reason is required when Admin/HR change an employee''s hours.';
+  end if;
+
+  v_old_value := to_jsonb(v_entry);
+  v_new_status := case
+    when v_entry.leave_request_id is not null then v_entry.day_status
+    when v_entry.scheduled_login_at is null then 'worked_non_scheduled'
+    when v_actual_login_at = v_entry.scheduled_login_at
+      and v_actual_logout_at = v_entry.scheduled_logout_at then 'worked'
+    else 'modified'
+  end;
+  v_new_source := case
+    when v_is_admin_edit then 'admin_corrected'
+    else 'employee_added'
+  end;
+
+  update public.timesheet_entries
+  set
+    actual_login_at = v_actual_login_at,
+    actual_logout_at = v_actual_logout_at,
+    day_status = v_new_status,
+    employee_remarks = nullif(trim(p_employee_remarks), ''),
+    edit_reason = nullif(trim(p_edit_reason), ''),
+    entry_source = v_new_source,
+    manually_modified = true,
+    last_modified_by = v_actor_id,
+    last_modified_at = now(),
+    updated_at = now()
+  where timesheet_entries.id = p_entry_id
+  returning * into v_entry;
+
+  insert into public.audit_logs (actor_id, action, entity_type, entity_id, old_value, new_value)
+  values (
+    v_actor_id,
+    case when v_is_admin_edit then 'timesheet_entry_admin_corrected' else 'timesheet_entry_edited' end,
+    'timesheet_entry',
+    v_entry.id,
+    v_old_value,
+    to_jsonb(v_entry) || jsonb_build_object('edit_reason', nullif(trim(p_edit_reason), ''))
+  );
+
+  return to_jsonb(v_entry);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Reminder notices (Friday: this week; Monday morning: last week's deadline)
+-- ---------------------------------------------------------------------------
+create or replace function public.queue_timesheet_notices(p_kind text, p_as_of date default current_date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_this_monday date := p_as_of - (extract(isodow from p_as_of)::integer - 1);
+  v_week_start date;
   v_week record;
   v_queued integer := 0;
+  v_period text;
 begin
   if coalesce(auth.role(), '') not in ('', 'service_role') then
     raise exception 'This job runs on a schedule only.';
   end if;
 
-  -- Make sure every active employee has this week generated.
+  if p_kind = 'timesheet_reminder' then
+    v_week_start := v_this_monday;
+  elsif p_kind = 'timesheet_deadline' then
+    v_week_start := v_this_monday - 7;
+  else
+    raise exception 'Unknown notice kind %.', p_kind;
+  end if;
+
+  -- Make sure every active employee has the week generated.
   perform public.generate_all_timesheet_weeks(v_week_start);
 
   for v_week in
     select timesheet_weeks.id, timesheet_weeks.week_start, timesheet_weeks.week_end,
-           profiles.id as employee_id, profiles.full_name, profiles.verifinity_email
+           profiles.id as employee_id, profiles.full_name, profiles.verifinity_email,
+           (select count(*) from public.timesheet_entries
+             where timesheet_entries.week_id = timesheet_weeks.id
+               and timesheet_entries.scheduled_login_at is not null
+               and timesheet_entries.holiday_id is null
+               and timesheet_entries.leave_request_id is null
+               and timesheet_entries.actual_login_at is null
+               and timesheet_entries.work_date <= p_as_of) as unfilled_days
     from public.timesheet_weeks
     join public.profiles on profiles.id = timesheet_weeks.employee_id
     where timesheet_weeks.week_start = v_week_start
@@ -242,36 +397,52 @@ begin
           and timesheet_entries.scheduled_login_at is not null
       )
   loop
+    v_period := format('%s – %s', to_char(v_week.week_start, 'DD Mon'), to_char(v_week.week_end, 'DD Mon YYYY'));
+
     insert into public.notification_outbox (
       kind, recipient_profile_id, recipient_email, subject, body, payload, dedupe_key
     )
     values (
-      'timesheet_reminder',
+      p_kind,
       v_week.employee_id,
       v_week.verifinity_email,
-      format('Reminder: submit your timesheet for %s – %s',
-             to_char(v_week.week_start, 'DD Mon'), to_char(v_week.week_end, 'DD Mon YYYY')),
-      format(E'Hi %s,\n\nYour timesheet for %s – %s has not been submitted yet. Please review your hours and submit it today.\n\nIf it is still unsubmitted on Monday, working days you have not confirmed will be recorded as loss of pay.',
-             v_week.full_name, to_char(v_week.week_start, 'DD Mon'), to_char(v_week.week_end, 'DD Mon YYYY')),
-      jsonb_build_object('week_id', v_week.id, 'week_start', v_week.week_start),
-      format('timesheet_reminder:%s', v_week.id)
+      case p_kind
+        when 'timesheet_reminder' then format('Reminder: fill in your hours for %s', v_period)
+        else format('Action needed today: submit your timesheet for %s', v_period)
+      end,
+      case p_kind
+        when 'timesheet_reminder' then format(
+          E'Hi %s,\n\nPlease fill in your hours for %s before the weekend (%s working day(s) so far have no hours).\n\nYour timesheet must be filled in and submitted by the end of Monday.',
+          v_week.full_name, v_period, v_week.unfilled_days)
+        else format(
+          E'Hi %s,\n\nYour timesheet for %s has not been submitted. Please fill in your hours and submit it today.\n\nAt the end of today the week closes: working days still without hours will be recorded as loss of pay, and the timesheet can then only be changed by HR.',
+          v_week.full_name, v_period)
+      end,
+      jsonb_build_object('week_id', v_week.id, 'week_start', v_week.week_start, 'unfilled_days', v_week.unfilled_days),
+      format('%s:%s', p_kind, v_week.id)
     )
     on conflict (dedupe_key) do nothing;
 
     if found then
       v_queued := v_queued + 1;
-      update public.timesheet_weeks set reminder_sent_at = now() where id = v_week.id;
+      if p_kind = 'timesheet_reminder' then
+        update public.timesheet_weeks set reminder_sent_at = now() where id = v_week.id;
+      else
+        update public.timesheet_weeks set deadline_notice_sent_at = now() where id = v_week.id;
+      end if;
     end if;
   end loop;
 
-  return jsonb_build_object('week_start', v_week_start, 'reminders_queued', v_queued);
+  return jsonb_build_object('kind', p_kind, 'week_start', v_week_start, 'queued', v_queued);
 end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Monday loss of pay
+-- End-of-Monday close of last week
 -- ---------------------------------------------------------------------------
-create or replace function public.apply_unsubmitted_timesheet_lop(p_as_of date default current_date)
+-- p_as_of is the Monday whose deadline has passed (the job runs at 00:00 IST Tuesday
+-- and passes current_date - 1).
+create or replace function public.close_previous_timesheet_week(p_as_of date)
 returns jsonb
 language plpgsql
 security definer
@@ -296,36 +467,35 @@ begin
     join public.profiles on profiles.id = timesheet_weeks.employee_id
     where timesheet_weeks.week_start = v_week_start
       and timesheet_weeks.status in ('draft', 'returned')
-      and timesheet_weeks.lop_applied_at is null
     order by profiles.full_name
   loop
     update public.timesheet_entries
     set day_status = 'loss_of_pay',
         entry_source = 'system',
         manually_modified = true,
-        edit_reason = 'Timesheet not submitted by Monday: day not confirmed by the employee.',
+        edit_reason = 'No hours entered by the end of Monday deadline.',
         last_modified_at = now(),
         updated_at = now()
     where timesheet_entries.week_id = v_week.id
       and timesheet_entries.scheduled_login_at is not null
       and timesheet_entries.holiday_id is null
       and timesheet_entries.leave_request_id is null
-      and (
-        timesheet_entries.actual_login_at is null
-        -- Only auto-filled schedule hours: never confirmed or edited by the employee.
-        or timesheet_entries.manually_modified = false
-      );
+      and timesheet_entries.actual_login_at is null;
 
     get diagnostics v_days = row_count;
 
-    update public.timesheet_weeks set lop_applied_at = now(), updated_at = now() where id = v_week.id;
+    update public.timesheet_weeks
+    set status = 'submitted', submitted_by = null, submitted_at = now(),
+        auto_closed_at = now(), updated_at = now()
+    where id = v_week.id;
 
     insert into public.timesheet_week_history (week_id, employee_id, action, previous_status, new_status, comments, acted_by)
-    values (v_week.id, v_week.employee_id, 'auto_loss_of_pay', v_week.status, v_week.status,
-            format('Not submitted by Monday. %s scheduled day(s) with no hours marked loss of pay.', v_days), null);
+    values (v_week.id, v_week.employee_id, 'auto_closed', v_week.status, 'submitted',
+            format('Not submitted by the Monday deadline. Closed by the system; %s working day(s) without hours marked loss of pay.', v_days),
+            null);
 
     v_weeks := v_weeks + 1;
-    v_summary := v_summary || format(E'- %s (%s): %s day(s) marked loss of pay\n',
+    v_summary := v_summary || format(E'- %s (%s): %s day(s) loss of pay\n',
                                      v_week.full_name, coalesce(v_week.employee_code, 'no code'), v_days);
   end loop;
 
@@ -341,32 +511,36 @@ begin
         kind, recipient_profile_id, recipient_email, subject, body, payload, dedupe_key
       )
       values (
-        'timesheet_lop_hr_summary',
+        'timesheet_closed_hr_summary',
         v_hr.id,
         v_hr.verifinity_email,
-        format('%s timesheet(s) not submitted for week of %s', v_weeks, to_char(v_week_start, 'DD Mon YYYY')),
-        format(E'These timesheets for %s – %s were not submitted by Monday. Scheduled working days the employee had not confirmed have been marked loss of pay; days they edited were kept.\n\n%s\nEmployees can still submit; Admin/HR can correct individual days.',
+        format('%s timesheet(s) missed the deadline for week of %s', v_weeks, to_char(v_week_start, 'DD Mon YYYY')),
+        format(E'These timesheets for %s – %s were not submitted by the end of Monday. They have been closed and sent to the review queue. Working days without hours were marked loss of pay; hours that were entered are kept.\n\n%sReturn a timesheet from Timesheet Management to let the employee correct it.',
                to_char(v_week_start, 'DD Mon'), to_char(v_week_start + 6, 'DD Mon YYYY'), v_summary),
         jsonb_build_object('week_start', v_week_start, 'weeks', v_weeks),
-        format('timesheet_lop_hr_summary:%s:%s', v_week_start, v_hr.id)
+        format('timesheet_closed_hr_summary:%s:%s', v_week_start, v_hr.id)
       )
       on conflict (dedupe_key) do nothing;
     end loop;
   end if;
 
-  return jsonb_build_object('week_start', v_week_start, 'weeks_with_loss_of_pay', v_weeks);
+  return jsonb_build_object('week_start', v_week_start, 'weeks_closed', v_weeks);
 end;
 $$;
 
-revoke execute on function public.queue_timesheet_reminders(date),
-  public.apply_unsubmitted_timesheet_lop(date)
+revoke execute on function public.queue_timesheet_notices(text, date),
+  public.close_previous_timesheet_week(date)
   from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- Schedules (UTC). Friday 15:00 IST reminders; Monday 12:00 IST loss of pay.
--- cron.schedule replaces an existing job with the same name.
+-- Schedules (UTC; cron.schedule replaces an existing job with the same name)
+--   Friday 15:00 IST        reminder for this week
+--   Monday 09:30 IST        deadline notice for last week
+--   Tuesday 00:00 IST       close last week (end of Monday IST)
 -- ---------------------------------------------------------------------------
-select cron.schedule('hrms_friday_timesheet_reminders', '30 9 * * 5',
-  $$select public.queue_timesheet_reminders(current_date)$$);
-select cron.schedule('hrms_monday_unsubmitted_timesheet_lop', '30 6 * * 1',
-  $$select public.apply_unsubmitted_timesheet_lop(current_date)$$);
+select cron.schedule('hrms_timesheet_friday_reminder', '30 9 * * 5',
+  $$select public.queue_timesheet_notices('timesheet_reminder', current_date)$$);
+select cron.schedule('hrms_timesheet_monday_deadline_notice', '0 4 * * 1',
+  $$select public.queue_timesheet_notices('timesheet_deadline', current_date)$$);
+select cron.schedule('hrms_timesheet_close_previous_week', '30 18 * * 1',
+  $$select public.close_previous_timesheet_week((now() at time zone 'Asia/Kolkata')::date - 1)$$);
