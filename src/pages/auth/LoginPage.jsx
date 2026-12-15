@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { SkeletonBlock } from "../../components/common/LoadingSkeleton";
 import { signInWithGoogle } from "../../services/authService";
+import DevLogin from "./DevLogin";
+
+const DEV_LOGIN_ENABLED =
+  import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_LOGIN === "true";
 import { useAuth } from "../../hooks/useAuth";
 
 function GoogleIcon() {
@@ -155,6 +159,8 @@ export default function LoginPage() {
             <span>{loading ? "Redirecting to Google..." : "Continue with Google"}</span>
             <ArrowRight size={18} className="login-button-arrow" />
           </button>
+
+          {DEV_LOGIN_ENABLED && <DevLogin onError={setErrorText} />}
 
           <div className="login-security-note">
             <ShieldCheck size={16} />
