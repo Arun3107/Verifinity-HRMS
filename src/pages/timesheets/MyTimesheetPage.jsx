@@ -13,6 +13,7 @@ import {
 import { TableSkeletonRows } from "../../components/common/LoadingSkeleton";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
+import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
 import {
   formatTimeInTimezone,
   formatTimesheetDate,
@@ -158,6 +159,20 @@ function describeScheduleDays(days = []) {
   return parts.length ? parts.join(" · ") : "No days set";
 }
 
+// Which days the employee may enter hours for. Shared by the row buttons and bulk edit.
+// Holidays and days off stay editable so holiday or extra work can be recorded.
+function entryEditState(entry, isWeekEditable) {
+  const canEdit =
+    isWeekEditable &&
+    entry.work_date <= getDateKeyInTimezone(entry.working_timezone) &&
+    !entry.is_full_day_leave &&
+    !NON_EDITABLE_DAY_STATUSES.includes(entry.day_status);
+  const needsHours = Boolean(
+    canEdit && entry.scheduled_login_at && !entry.holiday_id && !entry.actual_login_at,
+  );
+  return { canEdit, needsHours };
+}
+
 function getDateKeyInTimezone(timezone) {
   return new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -218,6 +233,7 @@ export default function MyTimesheetPage() {
   const [week, setWeek] = useState(null);
   const [schedules, setSchedules] = useState([]);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [bulkEditing, setBulkEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -314,6 +330,9 @@ export default function MyTimesheetPage() {
     : totals.missing > 0
       ? "Enter hours for every working day before submitting"
       : "";
+  const bulkEditableEntries = (week?.entries || [])
+    .map((entry) => ({ ...entry, ...entryEditState(entry, isEditable) }))
+    .filter((entry) => entry.canEdit);
   const statusMessage = weekStatusMessage(week);
   const messageTone = MESSAGE_TONES[statusMessage.tone];
 
@@ -687,16 +706,46 @@ export default function MyTimesheetPage() {
       >
         <div
           style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
             padding: "15px 17px",
             borderBottom: "1px solid #e2e8f0",
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>
-            Weekly Entries
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>
+              Weekly Entries
+            </div>
+            <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
+              Times are displayed in each entry’s working timezone.
+            </div>
           </div>
-          <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
-            Times are displayed in each entry’s working timezone.
-          </div>
+          {!loading && bulkEditableEntries.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setBulkEditing(true)}
+              title="Enter the same hours for several days at once"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "9px 12px",
+                border: "1px solid #2563eb",
+                borderRadius: 10,
+                background: "#ffffff",
+                color: "#2563eb",
+                fontSize: 12,
+                fontWeight: 850,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <CalendarClock size={14} />
+              Bulk Edit
+            </button>
+          )}
         </div>
 
         <div style={{ overflowX: "auto" }}>
@@ -747,20 +796,10 @@ export default function MyTimesheetPage() {
                 <TableSkeletonRows rows={7} columns={11} />
               ) : (
                 (week?.entries || []).map((entry) => {
-                  const canEditDate =
-                    entry.work_date <=
-                    getDateKeyInTimezone(entry.working_timezone);
-                  // Holidays and days off stay editable so holiday or extra work can be recorded.
-                  const canEdit =
-                    isEditable &&
-                    canEditDate &&
-                    !entry.is_full_day_leave &&
-                    !NON_EDITABLE_DAY_STATUSES.includes(entry.day_status);
-                  const needsHours =
-                    canEdit &&
-                    entry.scheduled_login_at &&
-                    !entry.holiday_id &&
-                    !entry.actual_login_at;
+                  const { canEdit, needsHours } = entryEditState(
+                    entry,
+                    isEditable,
+                  );
 
                   return (
                     <tr
@@ -1060,6 +1099,14 @@ export default function MyTimesheetPage() {
         <TimesheetEntryEditModal
           entry={editingEntry}
           onClose={() => setEditingEntry(null)}
+          onSaved={loadWeek}
+        />
+      )}
+
+      {bulkEditing && (
+        <TimesheetBulkEditModal
+          entries={bulkEditableEntries}
+          onClose={() => setBulkEditing(false)}
           onSaved={loadWeek}
         />
       )}
