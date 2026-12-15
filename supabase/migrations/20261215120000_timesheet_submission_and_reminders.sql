@@ -467,6 +467,13 @@ begin
     join public.profiles on profiles.id = timesheet_weeks.employee_id
     where timesheet_weeks.week_start = v_week_start
       and timesheet_weeks.status in ('draft', 'returned')
+      -- Weeks with no scheduled working day (no schedule, on leave or holiday all week)
+      -- need no hours, so they are left alone instead of filling the review queue.
+      and exists (
+        select 1 from public.timesheet_entries
+        where timesheet_entries.week_id = timesheet_weeks.id
+          and timesheet_entries.scheduled_login_at is not null
+      )
     order by profiles.full_name
   loop
     update public.timesheet_entries

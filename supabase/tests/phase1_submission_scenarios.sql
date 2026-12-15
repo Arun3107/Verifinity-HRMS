@@ -108,6 +108,14 @@ select '8. HR summary to admin + hr' as scenario,
        case when count(*) = 2 then 'PASS' else 'FAIL' end as result
 from public.notification_outbox where kind = 'timesheet_closed_hr_summary';
 
+-- Admin (b1) has no schedule: an empty week must not be closed into the review queue.
+select public.generate_timesheet_week('00000000-0000-0000-0000-0000000000b1', '2026-12-07') is not null as generated_admin;
+select '8b. weeks without working days are not closed' as scenario,
+       case when (public.close_previous_timesheet_week('2026-12-14') ->> 'weeks_closed')::int = 0
+             and (select status from public.timesheet_weeks
+                  where employee_id = '00000000-0000-0000-0000-0000000000b1' and week_start = '2026-12-07') = 'draft'
+            then 'PASS' else 'FAIL' end as result;
+
 select '9. close is idempotent' as scenario,
        case when (public.close_previous_timesheet_week('2026-12-14') ->> 'weeks_closed')::int = 0
             then 'PASS' else 'FAIL' end as result;
