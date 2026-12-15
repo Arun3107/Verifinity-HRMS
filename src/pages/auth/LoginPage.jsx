@@ -11,8 +11,12 @@ import { SkeletonBlock } from "../../components/common/LoadingSkeleton";
 import { signInWithGoogle } from "../../services/authService";
 import DevLogin from "./DevLogin";
 
+// Test-account sign-in for the local database and the staging (preview) project.
+// Never shown when the app points at the production project, whatever the flag says.
+const PRODUCTION_PROJECT_REF = "hmmutoblpnfzpmybncrz";
 const DEV_LOGIN_ENABLED =
-  import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_LOGIN === "true";
+  import.meta.env.VITE_ENABLE_DEV_LOGIN === "true" &&
+  !String(import.meta.env.VITE_SUPABASE_URL || "").includes(PRODUCTION_PROJECT_REF);
 import { useAuth } from "../../hooks/useAuth";
 
 function GoogleIcon() {
