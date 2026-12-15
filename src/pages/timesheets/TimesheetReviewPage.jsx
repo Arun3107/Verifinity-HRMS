@@ -20,8 +20,13 @@ import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
+import {
+  AttachmentBadge,
+  TimesheetAttachmentsModal,
+} from "../../components/timesheets/TimesheetAttachments";
 import { useAuth } from "../../hooks/useAuth";
 import {
+  attachmentCount,
   formatTimeInTimezone,
   formatTimesheetDate,
   generateAllTimesheets,
@@ -82,6 +87,8 @@ function Badge({ status, children }) {
 const AUDIT_ACTION_LABELS = {
   timesheet_entry_edited: "entered or changed hours",
   timesheet_entry_admin_corrected: "corrected hours (Admin/HR)",
+  timesheet_attachment_added: "attached a file",
+  timesheet_attachment_removed: "removed a file",
 };
 
 const AUDIT_FIELDS = [
@@ -100,6 +107,12 @@ const AUDIT_FIELDS = [
 function describeAuditChanges(row, timezone) {
   const before = row.old_value || {};
   const after = row.new_value || {};
+  if (row.action === "timesheet_attachment_added") {
+    return [{ label: "File", before: "–", after: after.file_name || "–" }];
+  }
+  if (row.action === "timesheet_attachment_removed") {
+    return [{ label: "File", before: before.file_name || "–", after: "–" }];
+  }
   const format = (value, kind) => {
     if (value === null || value === undefined || value === "") return "–";
     if (kind === "time") return formatTimeInTimezone(value, timezone);
@@ -295,6 +308,7 @@ export default function TimesheetReviewPage() {
   const [actionId, setActionId] = useState("");
   const [auditEntry, setAuditEntry] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [attachmentsView, setAttachmentsView] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
@@ -335,6 +349,15 @@ export default function TimesheetReviewPage() {
       setLoading(false);
     }
   }, [isAdmin, statusFilter, weekStart]);
+
+  // Refresh attachment counts without the loading state, so open dialogs stay put.
+  const refreshQuietly = useCallback(async () => {
+    try {
+      setWeeks(await getTimesheetReviewWeeks({ weekStart, status: statusFilter }));
+    } catch (error) {
+      console.error(error);
+    }
+  }, [statusFilter, weekStart]);
 
   useEffect(() => {
     let active = true;
@@ -937,7 +960,22 @@ export default function TimesheetReviewPage() {
                                     {entry.edit_reason || "-"}
                                   </td>
                                   <td style={tableCellStyle}>
-                                    <div style={{ display: "flex", gap: 5 }}>
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                      }}
+                                    >
+                                      <AttachmentBadge
+                                        count={attachmentCount(entry)}
+                                        onClick={() =>
+                                          setAttachmentsView({
+                                            entry,
+                                            canChange: isAdmin && weekEditable,
+                                          })
+                                        }
+                                      />
                                       {isAdmin &&
                                         weekEditable &&
                                         !entry.is_full_day_leave && (
@@ -952,7 +990,8 @@ export default function TimesheetReviewPage() {
                                             Correct
                                           </button>
                                         )}
-                                      {entry.manually_modified && (
+                                      {(entry.manually_modified ||
+                                        attachmentCount(entry) > 0) && (
                                         <button
                                           type="button"
                                           onClick={() => setAuditEntry(entry)}
@@ -963,6 +1002,7 @@ export default function TimesheetReviewPage() {
                                         </button>
                                       )}
                                       {!entry.manually_modified &&
+                                        !attachmentCount(entry) &&
                                         !(isAdmin && weekEditable) &&
                                         "-"}
                                     </div>
@@ -1171,6 +1211,15 @@ export default function TimesheetReviewPage() {
           adminMode
           onClose={() => setEditingEntry(null)}
           onSaved={loadData}
+          onAttachmentsChanged={refreshQuietly}
+        />
+      )}
+      {attachmentsView && (
+        <TimesheetAttachmentsModal
+          entry={attachmentsView.entry}
+          canChange={attachmentsView.canChange}
+          onClose={() => setAttachmentsView(null)}
+          onChanged={refreshQuietly}
         />
       )}
     </LeavePage>

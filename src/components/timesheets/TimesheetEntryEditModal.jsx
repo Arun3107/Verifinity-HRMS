@@ -5,12 +5,14 @@ import {
   toTimezoneDateTimeInput,
   updateTimesheetEntry,
 } from "../../services/timesheetService";
+import TimesheetAttachments from "./TimesheetAttachments";
 
 export default function TimesheetEntryEditModal({
   entry,
   adminMode = false,
   onClose,
   onSaved,
+  onAttachmentsChanged,
 }) {
   // Empty days start from the scheduled times as a suggestion; nothing is saved until the employee saves.
   const [actualLoginLocal, setActualLoginLocal] = useState(() =>
@@ -181,6 +183,8 @@ export default function TimesheetEntryEditModal({
             />
           </label>
         )}
+
+        <TimesheetAttachments entry={entry} canChange onChanged={onAttachmentsChanged} />
 
         {errorText && (
           <div

@@ -186,6 +186,7 @@ async function loadTimesheetWeek(employeeId, weekStart) {
       last_modified_at,
       created_at,
       updated_at,
+      attachments:timesheet_entry_attachments (count),
       leave_type:leave_types (
         id,
         code,
@@ -372,6 +373,7 @@ export async function getTimesheetReviewWeeks({
       `
       id,
       week_id,
+      employee_id,
       work_date,
       working_timezone,
       scheduled_login_at,
@@ -392,6 +394,7 @@ export async function getTimesheetReviewWeeks({
       edit_reason,
       entry_source,
       manually_modified,
+      attachments:timesheet_entry_attachments (count),
       leave_type:leave_types (
         code,
         name,
@@ -516,4 +519,105 @@ export function unassignedBillableNote(entries = []) {
     return "Not billable: no client assignment for this week";
   }
   return `${unassigned.length} day(s) not billable: no client assignment`;
+}
+
+// ---- Day attachments (documents and screenshots on a timesheet day) ----
+
+const ATTACHMENT_BUCKET = "timesheet-attachments";
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const ATTACHMENT_MAX_PER_DAY = 5;
+const ATTACHMENT_TYPES = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  pdf: "application/pdf",
+  eml: "message/rfc822",
+  msg: "application/vnd.ms-outlook",
+};
+export const ATTACHMENT_ACCEPT = Object.keys(ATTACHMENT_TYPES)
+  .map((extension) => `.${extension}`)
+  .join(",");
+
+function attachmentMimeType(fileName) {
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  return ATTACHMENT_TYPES[extension] || null;
+}
+
+export async function getEntryAttachments(entryId) {
+  const { data, error } = await supabase
+    .from("timesheet_entry_attachments")
+    .select("id, entry_id, storage_path, file_name, mime_type, size_bytes, created_at")
+    .eq("entry_id", entryId)
+    .order("created_at");
+
+  if (error) throw error;
+  return data || [];
+}
+
+// Number of attachments on an entry the current user can see (embedded in entry queries).
+export function attachmentCount(entry) {
+  return entry?.attachments?.[0]?.count || 0;
+}
+
+export async function uploadEntryAttachment(entry, file) {
+  const mimeType = attachmentMimeType(file.name);
+  if (!mimeType) {
+    throw new Error("Only PNG, JPG, PDF, EML and MSG files can be attached.");
+  }
+  if (file.size > ATTACHMENT_MAX_BYTES) {
+    throw new Error(`${file.name} is larger than 5 MB.`);
+  }
+
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const filePath = `${entry.employee_id}/${entry.id}/${Date.now()}-${safeFileName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(ATTACHMENT_BUCKET)
+    .upload(filePath, file, { contentType: mimeType, upsert: false });
+
+  if (uploadError) throw uploadError;
+
+  const { data, error } = await supabase.rpc("add_timesheet_entry_attachment", {
+    p_entry_id: entry.id,
+    p_storage_path: filePath,
+    p_file_name: file.name,
+    p_mime_type: mimeType,
+    p_size_bytes: file.size,
+  });
+
+  if (error) {
+    await supabase.storage.from(ATTACHMENT_BUCKET).remove([filePath]);
+    throw error;
+  }
+
+  return data;
+}
+
+export async function removeEntryAttachment(attachmentId) {
+  const { data: storagePath, error } = await supabase.rpc(
+    "remove_timesheet_entry_attachment",
+    { p_attachment_id: attachmentId },
+  );
+
+  if (error) throw error;
+
+  if (storagePath) {
+    await supabase.storage.from(ATTACHMENT_BUCKET).remove([storagePath]);
+  }
+}
+
+// Short-lived link (5 minutes) to open an attachment.
+export async function createAttachmentSignedUrl(storagePath) {
+  const { data, error } = await supabase.storage
+    .from(ATTACHMENT_BUCKET)
+    .createSignedUrl(storagePath, 60 * 5);
+
+  if (error) throw error;
+  return data?.signedUrl;
+}
+
+export function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

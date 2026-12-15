@@ -15,8 +15,13 @@ import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
 import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
 import {
+  AttachmentBadge,
+  TimesheetAttachmentsModal,
+} from "../../components/timesheets/TimesheetAttachments";
+import {
   formatTimeInTimezone,
   formatTimesheetDate,
+  attachmentCount,
   getEmployeeSchedules,
   getTimesheetWeek,
   getWeekEndKey,
@@ -235,6 +240,7 @@ export default function MyTimesheetPage() {
   const [schedules, setSchedules] = useState([]);
   const [editingEntry, setEditingEntry] = useState(null);
   const [bulkEditing, setBulkEditing] = useState(false);
+  const [attachmentsEntry, setAttachmentsEntry] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -256,6 +262,15 @@ export default function MyTimesheetPage() {
       setErrorText(error.message || "Unable to load the timesheet.");
     } finally {
       setLoading(false);
+    }
+  }, [weekStart]);
+
+  // Refresh attachment counts without the loading state, so open dialogs stay put.
+  const refreshWeekQuietly = useCallback(async () => {
+    try {
+      setWeek(await getTimesheetWeek(weekStart));
+    } catch (error) {
+      console.error(error);
     }
   }, [weekStart]);
 
@@ -865,15 +880,28 @@ export default function MyTimesheetPage() {
                       </td>
                       <td style={tableCellStyle}>
                         <div
-                          title={entry.employee_remarks || ""}
                           style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            fontSize: 12,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            minWidth: 0,
                           }}
                         >
-                          {entry.employee_remarks || "-"}
+                          <AttachmentBadge
+                            count={attachmentCount(entry)}
+                            onClick={() => setAttachmentsEntry(entry)}
+                          />
+                          <div
+                            title={entry.employee_remarks || ""}
+                            style={{
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              fontSize: 12,
+                            }}
+                          >
+                            {entry.employee_remarks || "-"}
+                          </div>
                         </div>
                         {entry.edit_reason && (
                           <div
@@ -1107,6 +1135,16 @@ export default function MyTimesheetPage() {
           entry={editingEntry}
           onClose={() => setEditingEntry(null)}
           onSaved={loadWeek}
+          onAttachmentsChanged={refreshWeekQuietly}
+        />
+      )}
+
+      {attachmentsEntry && (
+        <TimesheetAttachmentsModal
+          entry={attachmentsEntry}
+          canChange={isEditable}
+          onClose={() => setAttachmentsEntry(null)}
+          onChanged={refreshWeekQuietly}
         />
       )}
 
