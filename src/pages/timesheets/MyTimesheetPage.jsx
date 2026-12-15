@@ -123,6 +123,41 @@ function StatusBadge({ status, label }) {
   );
 }
 
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// Summarises a schedule version's days, e.g. "Mon–Fri 09:00–17:00 · Sat, Sun off".
+// Consecutive days with the same hours are grouped.
+function describeScheduleDays(days = []) {
+  const byWeekday = new Map(days.map((day) => [day.iso_weekday, day]));
+  const groups = [];
+  const offDays = [];
+
+  for (let weekday = 1; weekday <= 7; weekday += 1) {
+    const day = byWeekday.get(weekday);
+    if (!day?.is_working_day) {
+      offDays.push(WEEKDAY_SHORT[weekday - 1]);
+      continue;
+    }
+    const hoursText = `${day.login_time?.slice(0, 5)}–${day.logout_time?.slice(0, 5)}`;
+    const last = groups[groups.length - 1];
+    if (last && last.hoursText === hoursText && last.to === weekday - 1) {
+      last.to = weekday;
+    } else {
+      groups.push({ from: weekday, to: weekday, hoursText });
+    }
+  }
+
+  const parts = groups.map(({ from, to, hoursText }) => {
+    const span =
+      from === to
+        ? WEEKDAY_SHORT[from - 1]
+        : `${WEEKDAY_SHORT[from - 1]}–${WEEKDAY_SHORT[to - 1]}`;
+    return `${span} ${hoursText}`;
+  });
+  if (offDays.length) parts.push(`${offDays.join(", ")} off`);
+  return parts.length ? parts.join(" · ") : "No days set";
+}
+
 function getDateKeyInTimezone(timezone) {
   return new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -981,6 +1016,16 @@ export default function MyTimesheetPage() {
                         {schedule.effective_to
                           ? ` to ${formatTimesheetDate(schedule.effective_to)}`
                           : " onwards"}
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 4,
+                          color: "#334155",
+                          fontSize: 12,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {describeScheduleDays(schedule.days)}
                       </div>
                       <div
                         style={{
