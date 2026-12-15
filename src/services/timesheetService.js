@@ -501,3 +501,19 @@ export function buildTimesheetExportRows(weeks) {
     })),
   );
 }
+
+/**
+ * Explains billable hours that are missing because a day had no client assignment.
+ * Returns "" when every day with hours belongs to a client site.
+ */
+export function unassignedBillableNote(entries = []) {
+  const daysWithHours = entries.filter(
+    (entry) => Number(entry.hours_worked || 0) > 0 || Number(entry.paid_hours || 0) > 0,
+  );
+  const unassigned = daysWithHours.filter((entry) => !entry.client_site_id);
+  if (!unassigned.length) return "";
+  if (unassigned.length === daysWithHours.length) {
+    return "Not billable: no client assignment for this week";
+  }
+  return `${unassigned.length} day(s) not billable: no client assignment`;
+}

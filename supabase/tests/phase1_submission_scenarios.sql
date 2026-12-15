@@ -175,6 +175,28 @@ exception when others then
     case when sqlerrm like 'No working days are scheduled%' then 'PASS' else 'FAIL: ' || sqlerrm end;
 end $$;
 rollback to savepoint before_empty_submit;
+
+-- 13. HR can correct a submitted week directly, but only with a reason; it stays submitted.
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000a2", "role": "authenticated"}';
+savepoint before_hr_no_reason;
+do $$
+begin
+  perform public.update_timesheet_entry(e.id, (e.work_date + time '10:00'), (e.work_date + time '18:00'), null, '')
+  from public.timesheet_entries e
+  where e.employee_id = '00000000-0000-0000-0000-0000000000b4' and e.work_date = '2026-12-07';
+  raise notice '13a. HR correction needs a reason | FAIL';
+exception when others then
+  raise notice '13a. HR correction needs a reason | %',
+    case when sqlerrm like 'A reason is required%' then 'PASS' else 'FAIL: ' || sqlerrm end;
+end $$;
+rollback to savepoint before_hr_no_reason;
+
+select '13b. HR corrects a submitted week' as scenario,
+       case when public.update_timesheet_entry(e.id, (e.work_date + time '10:00'), (e.work_date + time '18:00'), null, 'Employee emailed corrected hours') ->> 'entry_source' = 'admin_corrected'
+             and (select status from public.timesheet_weeks w where w.id = e.week_id) = 'submitted'
+            then 'PASS' else 'FAIL' end as result
+from public.timesheet_entries e
+where e.employee_id = '00000000-0000-0000-0000-0000000000b4' and e.work_date = '2026-12-07';
 reset role;
 
 rollback;

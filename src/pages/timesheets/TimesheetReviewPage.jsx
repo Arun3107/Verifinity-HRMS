@@ -32,6 +32,7 @@ import {
   getWeekStartKey,
   reviewTimesheetWeek,
   shiftWeekKey,
+  unassignedBillableNote,
   updateEmployeeTimesheetLifecycle,
 } from "../../services/timesheetService";
 
@@ -76,6 +77,43 @@ function Badge({ status, children }) {
       {children || status}
     </span>
   );
+}
+
+const AUDIT_ACTION_LABELS = {
+  timesheet_entry_edited: "entered or changed hours",
+  timesheet_entry_admin_corrected: "corrected hours (Admin/HR)",
+};
+
+const AUDIT_FIELDS = [
+  ["actual_login_at", "Start", "time"],
+  ["actual_logout_at", "End", "time"],
+  ["hours_worked", "Worked", "hours"],
+  ["paid_hours", "Paid", "hours"],
+  ["billable_hours", "Billable", "hours"],
+  ["overtime_hours", "Overtime", "hours"],
+  ["holiday_work_hours", "Holiday work", "hours"],
+  ["day_status", "Status", "status"],
+  ["employee_remarks", "Remarks", "text"],
+];
+
+// Lists what an audit record changed, e.g. "Start: – → 09:00 am".
+function describeAuditChanges(row, timezone) {
+  const before = row.old_value || {};
+  const after = row.new_value || {};
+  const format = (value, kind) => {
+    if (value === null || value === undefined || value === "") return "–";
+    if (kind === "time") return formatTimeInTimezone(value, timezone);
+    if (kind === "hours") return Number(value).toFixed(2);
+    if (kind === "status") return String(value).replaceAll("_", " ");
+    return String(value);
+  };
+  return AUDIT_FIELDS.filter(
+    ([field, , kind]) => format(before[field], kind) !== format(after[field], kind),
+  ).map(([field, label, kind]) => ({
+    label,
+    before: format(before[field], kind),
+    after: format(after[field], kind),
+  }));
 }
 
 function AuditModal({ entry, onClose }) {
@@ -177,25 +215,58 @@ function AuditModal({ entry, onClose }) {
                   }}
                 >
                   <strong style={{ color: "#0f172a" }}>
-                    {row.actor_name || "System"} · {row.action}
+                    {row.actor_name || "System"}{" "}
+                    {AUDIT_ACTION_LABELS[row.action] ||
+                      String(row.action || "").replaceAll("_", " ")}
                   </strong>
                   <span style={{ color: "#64748b" }}>
                     {new Date(row.created_at).toLocaleString("en-IN")}
                   </span>
                 </div>
-                <div
-                  style={{
-                    marginTop: 7,
-                    color: "#9a3412",
-                    fontSize: 11,
-                    fontWeight: 750,
-                  }}
-                >
-                  Reason:{" "}
-                  {row.new_value?.required_edit_reason ||
-                    row.new_value?.edit_reason ||
-                    "-"}
-                </div>
+                {(() => {
+                  const changes = describeAuditChanges(
+                    row,
+                    entry.working_timezone,
+                  );
+                  return changes.length ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "4px 14px",
+                        marginTop: 7,
+                        color: "#334155",
+                        fontSize: 11,
+                      }}
+                    >
+                      {changes.map((change) => (
+                        <span key={change.label}>
+                          <strong>{change.label}:</strong> {change.before} →{" "}
+                          {change.after}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ marginTop: 7, color: "#64748b", fontSize: 11 }}>
+                      Saved with no change to hours.
+                    </div>
+                  );
+                })()}
+                {(row.new_value?.required_edit_reason ||
+                  row.new_value?.edit_reason) && (
+                  <div
+                    style={{
+                      marginTop: 7,
+                      color: "#9a3412",
+                      fontSize: 11,
+                      fontWeight: 750,
+                    }}
+                  >
+                    Reason:{" "}
+                    {row.new_value?.required_edit_reason ||
+                      row.new_value?.edit_reason}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -690,9 +761,12 @@ export default function TimesheetReviewPage() {
                 const leaveDays = entries.filter(
                   (entry) => entry.leave_type,
                 ).length;
-                const weekEditable = EDITABLE_WEEK_STATUSES.includes(
-                  week.status,
-                );
+                // Admin/HR can also correct someone else's submitted week while reviewing it.
+                const weekEditable =
+                  EDITABLE_WEEK_STATUSES.includes(week.status) ||
+                  (week.status === "submitted" &&
+                    week.employee_id !== profile?.id);
+                const billableNote = unassignedBillableNote(entries);
                 const expanded = expandedWeekId === week.id;
 
                 return (
@@ -747,7 +821,24 @@ export default function TimesheetReviewPage() {
                         </div>
                       </div>
                       <strong>{totalHours.toFixed(2)} hrs</strong>
-                      <span>{billableHours.toFixed(2)} billable</span>
+                      <span title={billableNote || undefined}>
+                        {billableHours.toFixed(2)} billable
+                        {billableNote && (
+                          <span
+                            style={{
+                              display: "block",
+                              marginTop: 2,
+                              color: "#9a3412",
+                              fontSize: 10,
+                              fontWeight: 750,
+                            }}
+                          >
+                            {billableNote.startsWith("Not billable")
+                              ? "No client assignment"
+                              : billableNote}
+                          </span>
+                        )}
+                      </span>
                       <span>
                         {leaveDays} leave
                         {lopDays > 0 && ` · ${lopDays} LOP`}
@@ -957,7 +1048,9 @@ export default function TimesheetReviewPage() {
                         )}
                         {isAdmin && week.status === "submitted" && (
                           <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>
-                            To correct hours yourself, return the week first.
+                            {weekEditable
+                              ? "Use Correct to fix hours yourself (a reason is required and recorded), or return the week so the employee fixes it."
+                              : "You cannot correct or approve your own timesheet."}
                           </div>
                         )}
                       </div>

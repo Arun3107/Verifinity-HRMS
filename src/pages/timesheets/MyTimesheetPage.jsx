@@ -23,6 +23,7 @@ import {
   getWeekStartKey,
   shiftWeekKey,
   submitTimesheetWeek,
+  unassignedBillableNote,
 } from "../../services/timesheetService";
 
 const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
@@ -949,6 +950,12 @@ export default function MyTimesheetPage() {
               : workingDaysAhead
                 ? `Up to date. Submit after the last working day · Billable so far: ${hours(totals.billable)} h`
                 : `Billable this week: ${hours(totals.billable)} h`}
+            {hasWorkingDays && unassignedBillableNote(week?.entries) && (
+              <span style={{ color: "#9a3412" }}>
+                {" · "}
+                {unassignedBillableNote(week?.entries)}
+              </span>
+            )}
           </div>
           {isEditable && week?.id && hasWorkingDays && (
             <button

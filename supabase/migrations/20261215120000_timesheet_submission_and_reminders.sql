@@ -275,7 +275,11 @@ begin
 
   v_is_admin_edit := v_entry.employee_id <> v_actor_id;
 
-  if v_week_status not in ('draft', 'returned') then
+  -- Employees edit draft/returned weeks. Admin/HR may also correct another employee's
+  -- submitted (or auto-closed) week while reviewing it, with a reason; it stays submitted.
+  if v_week_status not in ('draft', 'returned')
+     and not (v_is_admin_edit and v_week_status = 'submitted')
+  then
     raise exception 'This timesheet is % and can no longer be edited. Ask Admin/HR to return it.', v_week_status;
   end if;
 
