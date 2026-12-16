@@ -27,6 +27,7 @@ import {
 } from "../../components/leave/LeaveManagementUI";
 import { inputStyle, tableCellStyle } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
+import SelectField from "../../components/common/SelectField";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -42,14 +43,44 @@ const DEFAULT_POLICY = {
   notes: "",
 };
 
+// [field, label, short explanation shown in the info tip]
 const POLICY_FIELDS = [
-  ["standard_daily_hours", "Standard hours / day"],
-  ["standard_weekly_hours", "Standard hours / week"],
-  ["daily_overtime_after_hours", "Overtime after (hours / day)"],
-  ["overtime_multiplier", "Overtime pay multiplier"],
-  ["holiday_work_multiplier", "Holiday work multiplier"],
-  ["client_approved_leave_billable_hours", "Billable hours for client-approved leave"],
+  [
+    "standard_daily_hours",
+    "Standard hours / day",
+    "Hours paid for a holiday or a full day of approved leave (half for a half day).",
+  ],
+  [
+    "standard_weekly_hours",
+    "Standard hours / week",
+    "The normal working week at this site. Saved for reference; not used in calculations yet.",
+  ],
+  [
+    "daily_overtime_after_hours",
+    "Overtime after (h / day)",
+    "On a working day, hours beyond this count as overtime instead of regular paid and billable hours. All hours on a day off count as overtime.",
+  ],
+  [
+    "overtime_multiplier",
+    "Overtime pay multiplier",
+    "Pay rate for overtime hours, e.g. 1.5 = time and a half. Saved for the payroll export; not applied yet.",
+  ],
+  [
+    "holiday_work_multiplier",
+    "Holiday work multiplier",
+    "Pay rate for hours worked on a holiday at this site, e.g. 2 = double pay. Saved for the payroll export; not applied yet.",
+  ],
+  [
+    "client_approved_leave_billable_hours",
+    "Billable hours for client-approved leave",
+    "When the client has approved an employee's leave, this many hours per leave day are billed to the client (half for a half day).",
+  ],
 ];
+
+const EFFECTIVE_FROM_HINT =
+  "The date these rules start. Saving adds a new version; days before this date keep the rules that applied then.";
+const OVERTIME_APPROVAL_HINT =
+  "Overtime should only be billed once the client approves it. Saved now; the approval step arrives with Phase 2.";
 
 function findSite(clients, siteId) {
   for (const client of clients) {
@@ -289,7 +320,7 @@ export default function ClientsPage() {
           <form onSubmit={handleAddSite}>
             <FormGrid minWidth={160}>
               <LeaveField label="Client" required>
-                <select
+                <SelectField
                   style={inputStyle}
                   value={siteForm.clientId}
                   onChange={(e) => setSiteForm({ ...siteForm, clientId: e.target.value })}
@@ -298,10 +329,10 @@ export default function ClientsPage() {
                   {activeClients.map((client) => (
                     <option key={client.id} value={client.id}>{client.name}</option>
                   ))}
-                </select>
+                </SelectField>
               </LeaveField>
               <LeaveField label="Country" required>
-                <select
+                <SelectField
                   style={inputStyle}
                   value={siteForm.countryCode}
                   onChange={(e) => setSiteForm({ ...siteForm, countryCode: e.target.value })}
@@ -309,7 +340,7 @@ export default function ClientsPage() {
                   {SITE_COUNTRIES.map((country) => (
                     <option key={country.code} value={country.code}>{country.label}</option>
                   ))}
-                </select>
+                </SelectField>
               </LeaveField>
               <LeaveField label="Site name">
                 <input
@@ -394,7 +425,7 @@ export default function ClientsPage() {
               >
                 <form onSubmit={handleSavePolicy}>
                   <FormGrid minWidth={190}>
-                    <LeaveField label="Effective from" required>
+                    <LeaveField label="Effective from" required hint={EFFECTIVE_FROM_HINT}>
                       <input
                         type="date"
                         style={inputStyle}
@@ -402,8 +433,8 @@ export default function ClientsPage() {
                         onChange={(e) => setPolicyForm({ ...policyForm, effective_from: e.target.value })}
                       />
                     </LeaveField>
-                    {POLICY_FIELDS.map(([key, label]) => (
-                      <LeaveField key={key} label={label} required>
+                    {POLICY_FIELDS.map(([key, label, hint]) => (
+                      <LeaveField key={key} label={label} required hint={hint}>
                         <input
                           type="number"
                           step="0.25"
@@ -419,6 +450,7 @@ export default function ClientsPage() {
                     <LeaveCheckbox
                       label="Overtime needs client approval before it is billed"
                       name="overtime_requires_client_approval"
+                      hint={OVERTIME_APPROVAL_HINT}
                       checked={Boolean(policyForm.overtime_requires_client_approval)}
                       onChange={(e) =>
                         setPolicyForm({ ...policyForm, overtime_requires_client_approval: e.target.checked })
@@ -439,7 +471,7 @@ export default function ClientsPage() {
                 <form onSubmit={handleAddAssignment} style={{ marginBottom: 16 }}>
                   <FormGrid minWidth={170}>
                     <LeaveField label="Employee" required>
-                      <select
+                      <SelectField
                         style={inputStyle}
                         value={assignmentForm.employeeId}
                         onChange={(e) => setAssignmentForm({ ...assignmentForm, employeeId: e.target.value })}
@@ -450,7 +482,7 @@ export default function ClientsPage() {
                             {employee.full_name}{employee.employee_code ? ` (${employee.employee_code})` : ""}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                     </LeaveField>
                     <LeaveField label="From" required>
                       <input

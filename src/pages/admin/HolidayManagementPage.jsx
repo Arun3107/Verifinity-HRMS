@@ -32,6 +32,7 @@ import {
   tableCellStyle,
 } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
+import SelectField from "../../components/common/SelectField";
 
 const initialForm = {
   holiday_date: "",
@@ -280,10 +281,11 @@ export default function HolidayManagementPage() {
           title="Calendar"
           description="Each client site has its own holidays. Employees follow their site's calendar; the company-wide calendar applies only to staff with no client assignment."
         >
-          <select
+          <SelectField
             value={siteId}
             onChange={handleSiteChange}
-            style={{ ...inputStyle, maxWidth: 420 }}
+            style={inputStyle}
+            wrapperStyle={{ maxWidth: 420 }}
             aria-label="Holiday calendar"
           >
             <option value={COMPANY_WIDE}>Company-wide (internal staff)</option>
@@ -292,7 +294,7 @@ export default function HolidayManagementPage() {
                 {siteLabel(site)} ({countryLabel(site.country_code)})
               </option>
             ))}
-          </select>
+          </SelectField>
         </LeaveSection>
       </div>
 
