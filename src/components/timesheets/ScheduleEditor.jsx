@@ -3,7 +3,12 @@ import { CalendarClock, CheckCircle2, Copy, Moon } from "lucide-react";
 import SelectField from "../common/SelectField";
 import InfoTip from "../common/InfoTip";
 import TimeField from "../common/TimeField";
-import { createEmployeeScheduleVersion } from "../../services/timesheetService";
+import ConfirmDialog from "../common/ConfirmDialog";
+import {
+  createEmployeeScheduleVersion,
+  formatTimesheetDate,
+} from "../../services/timesheetService";
+import { describeScheduleDays } from "../../utils/scheduleFormat";
 
 const WEEKDAYS = [
   "Monday",
@@ -96,6 +101,18 @@ function createDaysFromSchedule(schedule) {
   });
 }
 
+// Compares what matters for a schedule: timezone and each day's working flag and times.
+function scheduleSignature(timezone, days) {
+  return JSON.stringify([
+    normalizeTimezone(timezone),
+    days.map((day) =>
+      day.is_working_day
+        ? [day.iso_weekday, day.login_time.slice(0, 5), day.logout_time.slice(0, 5)]
+        : [day.iso_weekday],
+    ),
+  ]);
+}
+
 // Changes start today by default. If the latest version starts in the future,
 // default to its date so saving replaces it rather than stacking another one.
 function getNextEffectiveDate(schedule) {
@@ -140,6 +157,7 @@ export default function ScheduleEditor({
   employeeName = "",
   initialSchedule = null,
   approveImmediately = false,
+  savedNotice = "",
   onSaved,
 }) {
   const [workingTimezone, setWorkingTimezone] = useState(() =>
@@ -158,7 +176,9 @@ export default function ScheduleEditor({
   );
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState("");
-  const [successText, setSuccessText] = useState("");
+  const [infoText, setInfoText] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [successText, setSuccessText] = useState(savedNotice);
 
   const otherTimezones = useMemo(() => {
     const common = new Set(COMMON_TIMEZONES.map(([zone]) => zone));
@@ -211,9 +231,21 @@ export default function ScheduleEditor({
     );
   }
 
+  // Same days, hours and timezone as the version in effect: saving would only add a duplicate.
+  const unchanged = Boolean(
+    initialSchedule?.days?.length &&
+      scheduleSignature(workingTimezone, days) ===
+        scheduleSignature(
+          initialSchedule.working_timezone,
+          createDaysFromSchedule(initialSchedule),
+        ),
+  );
+  const replacesSameDate = initialSchedule?.effective_from === effectiveFrom;
+
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorText("");
+    setInfoText("");
     setSuccessText("");
 
     if (!effectiveFrom || !workingTimezone) {
@@ -231,6 +263,17 @@ export default function ScheduleEditor({
       return;
     }
 
+    if (unchanged) {
+      setInfoText(
+        `Nothing to save: this is the same as the current schedule (effective ${formatTimesheetDate(initialSchedule.effective_from)}). Change a day, time or timezone first.`,
+      );
+      return;
+    }
+
+    setConfirmOpen(true);
+  }
+
+  async function saveSchedule() {
     setSaving(true);
 
     try {
@@ -255,9 +298,11 @@ export default function ScheduleEditor({
           : "Schedule submitted for approval.",
       );
       setChangeReason("");
+      setConfirmOpen(false);
       onSaved?.(result);
     } catch (error) {
       console.error(error);
+      setConfirmOpen(false);
       setErrorText(error.message || "Unable to save the schedule.");
     } finally {
       setSaving(false);
@@ -534,6 +579,63 @@ export default function ScheduleEditor({
         >
           {errorText}
         </div>
+      )}
+
+      {infoText && (
+        <div
+          role="status"
+          style={{
+            marginTop: 12,
+            padding: 10,
+            borderRadius: 10,
+            background: "#eff6ff",
+            color: "#1d4ed8",
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          {infoText}
+        </div>
+      )}
+
+      {confirmOpen && (
+        <ConfirmDialog
+          title="Save this schedule?"
+          confirmLabel="Save Schedule"
+          busy={saving}
+          onConfirm={saveSchedule}
+          onCancel={() => setConfirmOpen(false)}
+        >
+          <div>
+            From <strong>{formatTimesheetDate(effectiveFrom)}</strong>
+            {employeeName ? `, ${employeeName}'s` : ", your"} schedule will be:
+          </div>
+          <div
+            style={{
+              margin: "10px 0",
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              fontWeight: 750,
+              color: "#0f172a",
+            }}
+          >
+            {describeScheduleDays(days)}
+            <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: "#64748b" }}>
+              {workingDays.length} working day{workingDays.length === 1 ? "" : "s"} ·{" "}
+              {formatHours(weeklyHours)} a week · {workingTimezone}
+            </div>
+          </div>
+          {replacesSameDate && (
+            <div style={{ color: "#92400e" }}>
+              This replaces the version saved for that date. The old one stays in the history.
+            </div>
+          )}
+          <div style={{ marginTop: 6, color: "#64748b", fontSize: 12 }}>
+            Days with hours already entered keep those hours; upcoming days follow the new schedule.
+          </div>
+        </ConfirmDialog>
       )}
 
       {successText && (
