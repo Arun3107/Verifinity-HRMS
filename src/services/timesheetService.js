@@ -292,7 +292,8 @@ export async function getEmployeeSchedules(employeeId = null) {
     `,
     )
     .eq("employee_id", targetEmployeeId)
-    .order("effective_from", { ascending: false });
+    .order("effective_from", { ascending: false })
+    .order("created_at", { ascending: false });
 
   if (error) throw error;
 

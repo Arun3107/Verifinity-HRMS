@@ -136,7 +136,15 @@ function StatusBadge({ status, label }) {
 
 const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-// Summarises a schedule version's days, e.g. "Mon–Fri 09:00–17:00 · Sat, Sun off".
+// "17:30" or "17:30:00" -> "05:30 pm", matching how times show elsewhere.
+function formatClockTime(value) {
+  const [hours, minutes] = String(value || "").split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return "-";
+  const suffix = hours >= 12 ? "pm" : "am";
+  return `${String(hours % 12 || 12).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${suffix}`;
+}
+
+// Summarises a schedule version's days, e.g. "Mon–Fri 09:00 am–05:00 pm · Sat, Sun off".
 // Consecutive days with the same hours are grouped.
 function describeScheduleDays(days = []) {
   const byWeekday = new Map(days.map((day) => [day.iso_weekday, day]));
@@ -149,7 +157,7 @@ function describeScheduleDays(days = []) {
       offDays.push(WEEKDAY_SHORT[weekday - 1]);
       continue;
     }
-    const hoursText = `${day.login_time?.slice(0, 5)}–${day.logout_time?.slice(0, 5)}`;
+    const hoursText = `${formatClockTime(day.login_time)}–${formatClockTime(day.logout_time)}`;
     const last = groups[groups.length - 1];
     if (last && last.hoursText === hoursText && last.to === weekday - 1) {
       last.to = weekday;
@@ -242,6 +250,9 @@ export default function MyTimesheetPage() {
   const [weekStart, setWeekStart] = useState(getWeekStartKey);
   const [week, setWeek] = useState(null);
   const [schedules, setSchedules] = useState([]);
+  // Latest version still in use (replaced and rejected ones are history only).
+  const editableSchedule =
+    schedules.find((schedule) => !["replaced", "rejected"].includes(schedule.status)) || null;
   const [editingEntry, setEditingEntry] = useState(null);
   const [bulkEditing, setBulkEditing] = useState(false);
   const [attachmentsEntry, setAttachmentsEntry] = useState(null);
@@ -1132,8 +1143,8 @@ export default function MyTimesheetPage() {
           }}
         >
           <ScheduleEditor
-            key={schedules[0]?.id || "new-schedule"}
-            initialSchedule={schedules[0] || null}
+            key={editableSchedule?.id || "new-schedule"}
+            initialSchedule={editableSchedule}
             onSaved={loadWeek}
           />
 
@@ -1188,10 +1199,13 @@ export default function MyTimesheetPage() {
                           fontWeight: 900,
                         }}
                       >
-                        Effective {formatTimesheetDate(schedule.effective_from)}
-                        {schedule.effective_to
-                          ? ` to ${formatTimesheetDate(schedule.effective_to)}`
-                          : " onwards"}
+                        {schedule.status === "replaced"
+                          ? `Was effective ${formatTimesheetDate(schedule.effective_from)}; replaced by a later save for the same date`
+                          : `Effective ${formatTimesheetDate(schedule.effective_from)}${
+                              schedule.effective_to
+                                ? ` to ${formatTimesheetDate(schedule.effective_to)}`
+                                : " onwards"
+                            }`}
                       </div>
                       <div
                         style={{
@@ -1221,7 +1235,9 @@ export default function MyTimesheetPage() {
                       label={
                         schedule.status === "approved"
                           ? "Saved Version"
-                          : schedule.status.replaceAll("_", " ")
+                          : schedule.status === "replaced"
+                            ? "Replaced"
+                            : schedule.status.replaceAll("_", " ")
                       }
                     />
                   </div>

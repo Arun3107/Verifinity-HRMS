@@ -96,15 +96,14 @@ function createDaysFromSchedule(schedule) {
   });
 }
 
+// Changes start today by default. If the latest version starts in the future,
+// default to its date so saving replaces it rather than stacking another one.
 function getNextEffectiveDate(schedule) {
   const today = new Date().toISOString().slice(0, 10);
   if (!schedule?.effective_from || schedule.effective_from < today) {
     return today;
   }
-
-  const nextDate = new Date(`${schedule.effective_from}T00:00:00`);
-  nextDate.setDate(nextDate.getDate() + 1);
-  return nextDate.toISOString().slice(0, 10);
+  return schedule.effective_from;
 }
 
 const fieldStyle = {
@@ -293,10 +292,8 @@ export default function ScheduleEditor({
             {employeeName ? `${employeeName}'s Schedule` : "Work Schedule"}
           </div>
           <div style={{ marginTop: 3, fontSize: 12, color: "#64748b" }}>
-            Choose your working days and usual hours.{" "}
-            {approveImmediately
-              ? "Saving applies it from the date below."
-              : "Saving sends it to Admin/HR for approval."}
+            Choose the working days and usual hours. Saving applies them from the
+            date below; saving again for the same date replaces that version.
           </div>
         </div>
       </div>
@@ -574,7 +571,7 @@ export default function ScheduleEditor({
           opacity: saving ? 0.65 : 1,
         }}
       >
-        {saving ? "Saving..." : approveImmediately ? "Save Schedule" : "Submit Schedule"}
+        {saving ? "Saving..." : "Save Schedule"}
       </button>
     </form>
   );
