@@ -617,11 +617,51 @@ export default function MyTimesheetPage() {
             {formatTimesheetDate(weekStart)} –{" "}
             {formatTimesheetDate(getWeekEndKey(weekStart))}
           </div>
-          <div style={{ marginTop: 4 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              marginTop: 4,
+            }}
+          >
             <StatusBadge
               status={week?.status || "draft"}
               label={WEEK_STATUS_LABELS[week?.status] || "Draft"}
             />
+            {weekStart === getWeekStartKey() ? (
+              <span style={{ fontSize: 11, fontWeight: 800, color: "#64748b" }}>
+                This week
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setErrorText("");
+                  setSuccessText("");
+                  setWeekStart(getWeekStartKey());
+                }}
+                title="Go back to the current week"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "4px 9px",
+                  border: "1px solid #bfdbfe",
+                  borderRadius: 999,
+                  background: "#eff6ff",
+                  color: "#1d4ed8",
+                  fontSize: 11,
+                  fontWeight: 850,
+                  cursor: "pointer",
+                }}
+              >
+                <CalendarClock size={12} />
+                Back to this week
+              </button>
+            )}
           </div>
         </div>
         <button
