@@ -98,7 +98,9 @@ export default function LeaveCalendarPage() {
       };
       days.forEach((day) => {
         const key = dateKey(day);
-        if (key >= row.start_date && key <= row.end_date) {
+        // Weekends inside a leave range are not leave days, so leave them blank.
+        const weekend = day.getDay() === 0 || day.getDay() === 6;
+        if (!weekend && key >= row.start_date && key <= row.end_date) {
           person.byDay[key] = {
             type: row.leave_type_name,
             isPaid: row.leave_type_is_paid,
