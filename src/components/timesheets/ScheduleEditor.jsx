@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CalendarClock, CheckCircle2, Copy, Moon } from "lucide-react";
 import SelectField from "../common/SelectField";
 import InfoTip from "../common/InfoTip";
+import TimeField from "../common/TimeField";
 import { createEmployeeScheduleVersion } from "../../services/timesheetService";
 
 const WEEKDAYS = [
@@ -377,7 +378,7 @@ export default function ScheduleEditor({
         </button>
       </div>
 
-      <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" }}>
+      <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, overflowX: "auto" }}>
         {days.map((day, index) => {
           const hours = shiftHours(day.login_time, day.logout_time);
           const overnight = minutesOf(day.logout_time) <= minutesOf(day.login_time);
@@ -387,7 +388,7 @@ export default function ScheduleEditor({
               key={day.iso_weekday}
               style={{
                 display: "grid",
-                gridTemplateColumns: "minmax(110px, 1fr) auto minmax(260px, 2.2fr)",
+                gridTemplateColumns: "minmax(100px, 1fr) auto minmax(380px, 3fr)",
                 alignItems: "center",
                 gap: 12,
                 minHeight: 56,
@@ -451,22 +452,18 @@ export default function ScheduleEditor({
 
               {day.is_working_day ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                  <input
-                    type="time"
-                    aria-label={`${day.name} start time`}
+                  <TimeField
+                    label={`${day.name} start`}
                     value={day.login_time}
-                    onChange={(event) => updateDay(index, "login_time", event.target.value)}
-                    onClick={(event) => event.currentTarget.showPicker?.()}
-                    style={{ ...fieldStyle, flex: 1 }}
+                    onChange={(value) => updateDay(index, "login_time", value)}
+                    style={{ flex: 1 }}
                   />
                   <span style={{ color: "#94a3b8", fontSize: 13 }}>to</span>
-                  <input
-                    type="time"
-                    aria-label={`${day.name} end time`}
+                  <TimeField
+                    label={`${day.name} end`}
                     value={day.logout_time}
-                    onChange={(event) => updateDay(index, "logout_time", event.target.value)}
-                    onClick={(event) => event.currentTarget.showPicker?.()}
-                    style={{ ...fieldStyle, flex: 1 }}
+                    onChange={(value) => updateDay(index, "logout_time", value)}
+                    style={{ flex: 1 }}
                   />
                   <span
                     title={overnight ? "Ends the next day (overnight shift)" : undefined}

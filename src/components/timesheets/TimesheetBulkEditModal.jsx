@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { X } from "lucide-react";
+import TimeField from "../common/TimeField";
 import {
   formatTimeInTimezone,
   formatTimesheetDate,
@@ -248,28 +249,26 @@ export default function TimesheetBulkEditModal({ entries, onClose, onSaved }) {
             marginTop: 16,
           }}
         >
-          <label style={labelStyle}>
+          <div style={labelStyle}>
             Start
-            <input
-              type="time"
-              required
+            <TimeField
+              label="Start"
               value={startTime}
-              onChange={(event) => setStartTime(event.target.value)}
+              onChange={setStartTime}
               disabled={saving}
-              style={inputStyle}
+              style={{ marginTop: 6 }}
             />
-          </label>
-          <label style={labelStyle}>
+          </div>
+          <div style={labelStyle}>
             End
-            <input
-              type="time"
-              required
+            <TimeField
+              label="End"
               value={endTime}
-              onChange={(event) => setEndTime(event.target.value)}
+              onChange={setEndTime}
               disabled={saving}
-              style={inputStyle}
+              style={{ marginTop: 6 }}
             />
-          </label>
+          </div>
         </div>
         {endsNextDay && (
           <div style={{ marginTop: 6, fontSize: 11, color: "#64748b", fontWeight: 750 }}>

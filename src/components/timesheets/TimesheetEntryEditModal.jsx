@@ -6,6 +6,7 @@ import {
   updateTimesheetEntry,
 } from "../../services/timesheetService";
 import TimesheetAttachments from "./TimesheetAttachments";
+import { DateTimeField } from "../common/TimeField";
 
 export default function TimesheetEntryEditModal({
   entry,
@@ -144,19 +145,18 @@ export default function TimesheetEntryEditModal({
             ["Start", actualLoginLocal, setActualLoginLocal],
             ["End", actualLogoutLocal, setActualLogoutLocal],
           ].map(([label, value, setter]) => (
-            <label
+            <div
               key={label}
               style={{ fontSize: 12, fontWeight: 800, color: "#475569" }}
             >
               {label}
-              <input
-                type="datetime-local"
+              <DateTimeField
+                label={label}
                 value={value}
-                onChange={(event) => setter(event.target.value)}
-                required
-                style={fieldStyle}
+                onChange={setter}
+                dateStyle={fieldStyle}
               />
-            </label>
+            </div>
           ))}
         </div>
 
