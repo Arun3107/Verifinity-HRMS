@@ -20,6 +20,7 @@ import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
+import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -27,6 +28,7 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import {
   attachmentCount,
+  decideOvertime,
   displayDayStatus,
   formatTimeInTimezone,
   formatTimesheetDate,
@@ -90,6 +92,8 @@ const AUDIT_ACTION_LABELS = {
   timesheet_entry_admin_corrected: "corrected hours (Admin/HR)",
   timesheet_attachment_added: "attached a file",
   timesheet_attachment_removed: "removed a file",
+  timesheet_overtime_approved: "approved overtime",
+  timesheet_overtime_rejected: "rejected overtime",
 };
 
 const AUDIT_FIELDS = [
@@ -113,6 +117,23 @@ function describeAuditChanges(row, timezone) {
   }
   if (row.action === "timesheet_attachment_removed") {
     return [{ label: "File", before: before.file_name || "–", after: "–" }];
+  }
+  if (
+    row.action === "timesheet_overtime_approved" ||
+    row.action === "timesheet_overtime_rejected"
+  ) {
+    return [
+      {
+        label: "Overtime",
+        before: before.overtime_status || "–",
+        after: after.overtime_status || "–",
+      },
+      {
+        label: "Hours",
+        before: "",
+        after: `${Number(after.overtime_hours || 0).toFixed(2)} OT, ${Number(after.holiday_work_hours || 0).toFixed(2)} holiday`,
+      },
+    ];
   }
   const format = (value, kind) => {
     if (value === null || value === undefined || value === "") return "–";
@@ -427,12 +448,39 @@ export default function TimesheetReviewPage() {
               entry.scheduled_login_at &&
               !entry.leave_type,
           ).length;
+          result.overtimePending += entries.filter(
+            (entry) => entry.overtime_status === "pending",
+          ).length;
           return result;
         },
-        { hours: 0, leave: 0, missing: 0 },
+        { hours: 0, leave: 0, missing: 0, overtimePending: 0 },
       ),
     [filteredWeeks],
   );
+
+  async function handleOvertime(entry, decision) {
+    let note = "";
+    if (decision === "reject") {
+      note = window.prompt("Why is this overtime rejected? The employee will see this note.") || "";
+      if (!note.trim()) return;
+    }
+
+    setActionId(`ot:${entry.id}`);
+    setErrorText("");
+    setSuccessText("");
+    try {
+      await decideOvertime(entry.id, decision, note);
+      setSuccessText(
+        `Overtime on ${formatTimesheetDate(entry.work_date)} ${decision === "approve" ? "approved" : "rejected"}.`,
+      );
+      await refreshQuietly();
+    } catch (error) {
+      console.error(error);
+      setErrorText(error.message || "Unable to update the overtime.");
+    } finally {
+      setActionId("");
+    }
+  }
 
   async function handleReview(week, action) {
     const comments = (returnComments[week.id] || "").trim();
@@ -603,6 +651,13 @@ export default function TimesheetReviewPage() {
               value={summary.leave}
               tone="#7c3aed"
               background="#f5f3ff"
+            />
+            <Metric
+              icon={AlertTriangle}
+              label="Overtime Pending"
+              value={summary.overtimePending}
+              tone="#b45309"
+              background="#fffbeb"
             />
           </div>
 
@@ -943,6 +998,62 @@ export default function TimesheetReviewPage() {
                                     {!Number(entry.overtime_hours || 0) &&
                                       !Number(entry.holiday_work_hours || 0) &&
                                       "-"}
+                                    <div>
+                                      <OvertimeStatusTag entry={entry} />
+                                    </div>
+                                    {isAdmin &&
+                                      entry.overtime_status &&
+                                      entry.overtime_status !== "none" &&
+                                      week.status !== "locked" &&
+                                      week.employee_id !== profile?.id && (
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            flexWrap: "wrap",
+                                            gap: 4,
+                                            marginTop: 4,
+                                          }}
+                                        >
+                                          {entry.overtime_status !== "approved" && (
+                                            <button
+                                              type="button"
+                                              disabled={actionId === `ot:${entry.id}`}
+                                              onClick={() => handleOvertime(entry, "approve")}
+                                              title="Count this overtime toward pay and billing. Needs the client's approval attached when the site requires it."
+                                              style={{ ...otButtonStyle, color: "#166534", borderColor: "#bbf7d0" }}
+                                            >
+                                              Approve
+                                            </button>
+                                          )}
+                                          {entry.overtime_status !== "rejected" && (
+                                            <button
+                                              type="button"
+                                              disabled={actionId === `ot:${entry.id}`}
+                                              onClick={() => handleOvertime(entry, "reject")}
+                                              style={{ ...otButtonStyle, color: "#991b1b", borderColor: "#fecaca" }}
+                                            >
+                                              Reject
+                                            </button>
+                                          )}
+                                          {entry.overtime_status === "pending" &&
+                                            !attachmentCount(entry) && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setAttachmentsView({
+                                                    entry,
+                                                    canChange:
+                                                      weekEditable || week.status === "approved",
+                                                  })
+                                                }
+                                                title="Attach the client's approval as proof"
+                                                style={otButtonStyle}
+                                              >
+                                                Add proof
+                                              </button>
+                                            )}
+                                        </div>
+                                      )}
                                   </td>
                                   <td style={tableCellStyle}>
                                     <Badge status={displayDayStatus(entry)}>
@@ -969,7 +1080,12 @@ export default function TimesheetReviewPage() {
                                         onClick={() =>
                                           setAttachmentsView({
                                             entry,
-                                            canChange: isAdmin && weekEditable,
+                                            canChange:
+                                              isAdmin &&
+                                              (weekEditable ||
+                                                (week.status === "approved" &&
+                                                  entry.overtime_status === "pending" &&
+                                                  week.employee_id !== profile?.id)),
                                           })
                                         }
                                       />
@@ -1395,4 +1511,15 @@ const sectionDescriptionStyle = {
   marginTop: 3,
   color: "#64748b",
   fontSize: 11,
+};
+
+const otButtonStyle = {
+  padding: "2px 7px",
+  border: "1px solid #cbd5e1",
+  borderRadius: 7,
+  background: "#ffffff",
+  color: "#1d4ed8",
+  fontSize: 10,
+  fontWeight: 800,
+  cursor: "pointer",
 };

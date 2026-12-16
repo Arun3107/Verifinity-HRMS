@@ -20,8 +20,14 @@ import {
   getMyHolidays,
   getMyLeaveBalance,
   getMyLeaveRequests,
+  LEAVE_PROOF_ACCEPT,
+  splitMessage,
+  previewLeaveRequest,
   updateLeaveRequest,
+  uploadLeaveProof,
 } from "../../services/leaveService";
+import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
+import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
 import {
   formatLeaveDate,
   formatLeaveDays,
@@ -29,6 +35,10 @@ import {
   getLocalDateKey,
   parseDateOnly,
 } from "../../utils/leaveUtils";
+
+// Paid leave may go this far below zero (leave_settings.max_negative_balance; the server
+// enforces it and splits new requests past it into Leave Without Pay).
+const MAX_NEGATIVE_LEAVE_DAYS = 5;
 
 const initialForm = {
   leave_type_id: "",
@@ -299,6 +309,9 @@ export default function MyLeavePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [leavePreview, setLeavePreview] = useState(null);
+  const [proofFile, setProofFile] = useState(null);
+  const [proofInputKey, setProofInputKey] = useState(0);
 
   async function loadLeaveData() {
     setLoading(true);
@@ -395,6 +408,50 @@ export default function MyLeavePage() {
     () => leaveTypes.find((type) => type.id === form.leave_type_id),
     [leaveTypes, form.leave_type_id],
   );
+
+  // Ask the server how a new paid-leave request would be booked (paid vs Leave Without Pay).
+  const previewKey =
+    !editingRequestId &&
+    selectedLeaveType?.deducts_balance &&
+    form.start_date &&
+    form.end_date &&
+    form.end_date >= form.start_date
+      ? [
+          form.leave_type_id,
+          form.start_date,
+          form.end_date,
+          form.is_half_day,
+          form.half_day_date,
+        ].join("|")
+      : "";
+
+  useEffect(() => {
+    if (!previewKey) return undefined;
+    let active = true;
+    const [leaveTypeId, startDate, endDate, isHalfDay, halfDayDate] =
+      previewKey.split("|");
+    const timer = setTimeout(() => {
+      previewLeaveRequest({
+        leave_type_id: leaveTypeId,
+        start_date: startDate,
+        end_date: endDate,
+        is_half_day: isHalfDay === "true",
+        half_day_date: isHalfDay === "true" ? halfDayDate || startDate : null,
+      })
+        .then((result) => {
+          if (active) setLeavePreview(result);
+        })
+        .catch(() => {
+          if (active) setLeavePreview(null);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [previewKey]);
+
+  const shownPreview = previewKey ? leavePreview : null;
 
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
@@ -543,13 +600,17 @@ export default function MyLeavePage() {
         0,
       );
 
+    // New requests past the negative limit are split by the server (extra days become Leave
+    // Without Pay); only edits are checked here.
     if (
+      editingRequestId &&
       selectedLeaveType?.deducts_balance &&
       startLeaveYear === getCurrentLeaveYear() &&
-      calculatedDays > Math.max(summary.available - reservedPaidDays, 0)
+      calculatedDays >
+        summary.available - reservedPaidDays + MAX_NEGATIVE_LEAVE_DAYS
     ) {
       setError(
-        "You do not have enough available leave after pending requests are reserved.",
+        `This would take your paid leave below −${MAX_NEGATIVE_LEAVE_DAYS} days. Cancel the request and apply again so the extra days are booked as Leave Without Pay.`,
       );
       return;
     }
@@ -574,12 +635,29 @@ export default function MyLeavePage() {
         await updateLeaveRequest(editingRequestId, payload);
         setSuccess("Leave request updated successfully.");
       } else {
-        await createLeaveRequest(payload);
-        setSuccess("Leave request submitted successfully.");
+        const created = await createLeaveRequest(payload);
+        let proofNote = "";
+        if (proofFile && created?.id) {
+          const paidPart =
+            (created.parts || []).find(
+              (part) => part.leave_type_id === form.leave_type_id,
+            ) || created;
+          try {
+            await uploadLeaveProof(paidPart, proofFile);
+            proofNote = " Client approval attached.";
+          } catch (uploadError) {
+            proofNote = ` The client approval file was not attached (${uploadError.message}); add it from My Leave Requests.`;
+          }
+        }
+        setSuccess(
+          `Leave request submitted successfully.${splitMessage(created)}${proofNote}`,
+        );
       }
 
       setEditingRequestId("");
       setForm(initialForm);
+      setProofFile(null);
+      setProofInputKey((key) => key + 1);
       await loadLeaveData();
     } catch (err) {
       setError(err.message || "Unable to submit leave request.");
@@ -917,7 +995,53 @@ export default function MyLeavePage() {
             >
               Leave days after excluding weekends and holidays:{" "}
               <strong style={{ color: "#0f172a" }}>{calculatedDays}</strong>
+              {!editingRequestId && shownPreview?.uses_balance && (
+                <div style={{ marginTop: 6, fontSize: 13 }}>
+                  {Number(shownPreview.lwp_days) > 0 ? (
+                    <span style={{ color: "#9a3412", fontWeight: 750 }}>
+                      {Number(shownPreview.paid_days) > 0
+                        ? `${Number(shownPreview.paid_days)} day(s) will be paid leave and ${Number(shownPreview.lwp_days)} day(s) will be booked as Leave Without Pay`
+                        : `All ${Number(shownPreview.lwp_days)} day(s) will be booked as Leave Without Pay`}
+                      , because paid leave can only go down to −
+                      {Number(shownPreview.max_negative_balance)} days.
+                    </span>
+                  ) : (
+                    Number(shownPreview.available_balance) -
+                      Number(shownPreview.reserved_days) -
+                      Number(shownPreview.paid_days) <
+                      0 && (
+                      <span style={{ color: "#9a3412", fontWeight: 750 }}>
+                        Your paid leave balance will go to{" "}
+                        {(
+                          Number(shownPreview.available_balance) -
+                          Number(shownPreview.reserved_days) -
+                          Number(shownPreview.paid_days)
+                        ).toFixed(1)}{" "}
+                        days (it can go down to −
+                        {Number(shownPreview.max_negative_balance)}).
+                      </span>
+                    )
+                  )}
+                </div>
+              )}
             </div>
+
+            {!editingRequestId && (
+              <Field label="Client approval (optional)" fullWidth>
+                <input
+                  key={proofInputKey}
+                  type="file"
+                  accept={LEAVE_PROOF_ACCEPT}
+                  onChange={(event) => setProofFile(event.target.files?.[0] || null)}
+                  style={{ fontSize: 13 }}
+                />
+                <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>
+                  If the client approved this leave, attach their email or a screenshot
+                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Only you and Admin/HR can see it.
+                  You can also add it later from My Leave Requests.
+                </div>
+              </Field>
+            )}
 
             <div
               style={{
@@ -1066,6 +1190,7 @@ export default function MyLeavePage() {
                               Applied by admin
                             </div>
                           )}
+                          <LeaveSplitNote request={request} />
                         </td>
                         <td style={tableCellStyle}>
                           {formatLeaveDate(request.start_date)}
@@ -1107,6 +1232,11 @@ export default function MyLeavePage() {
                           }}
                         >
                           {request.reason}
+                          <LeaveClientApproval
+                            request={request}
+                            mode="employee"
+                            onChanged={loadLeaveData}
+                          />
                         </td>
                         <td style={tableCellStyle}>
                           {request.status === "pending_manager" ? (

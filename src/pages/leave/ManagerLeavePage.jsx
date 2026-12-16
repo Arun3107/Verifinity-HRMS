@@ -18,6 +18,7 @@ import {
   getPendingLeaveApprovals,
   rejectLeaveRequest,
   revokeLeaveRequest,
+  splitMessage,
 } from "../../services/leaveService";
 import { getEmployees } from "../../services/employeeService";
 import {
@@ -38,6 +39,8 @@ import {
 } from "../../components/leave/leaveStyles";
 import { formatLeaveDate, formatLeaveDays } from "../../utils/leaveUtils";
 import { useAuth } from "../../hooks/useAuth";
+import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
+import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
 
 const initialAdminLeaveForm = {
   employee_id: "",
@@ -178,13 +181,13 @@ export default function ManagerLeavePage() {
     setAdminSubmitting(true);
 
     try {
-      await createLeaveRequestForEmployee({
+      const created = await createLeaveRequestForEmployee({
         ...adminLeaveForm,
         reason: adminLeaveForm.reason.trim(),
       });
       setAdminLeaveForm(initialAdminLeaveForm);
       setSuccess(
-        "Leave request submitted for the employee and sent for manager approval.",
+        `Leave request submitted for the employee and sent for manager approval.${splitMessage(created)}`,
       );
       await loadRequests(false);
     } catch (err) {
@@ -479,6 +482,7 @@ export default function ManagerLeavePage() {
                   >
                     {request.leave_type?.name || "Leave"}
                   </div>
+                  <LeaveSplitNote request={request} />
                   {request.submitted_on_behalf && (
                     <div
                       style={{
@@ -502,6 +506,11 @@ export default function ManagerLeavePage() {
                 </td>
                 <td style={tableCellStyle}>
                   {request.reason || "-"}
+                  <LeaveClientApproval
+                    request={request}
+                    mode={role === "admin" || role === "hr" ? "admin" : "view"}
+                    onChanged={() => loadRequests(false)}
+                  />
                 </td>
                 <td style={tableCellStyle}>
                   <div style={{ position: "relative" }}>
@@ -600,6 +609,7 @@ export default function ManagerLeavePage() {
                     >
                       {request.leave_type?.name || "Leave"}
                     </div>
+                    <LeaveSplitNote request={request} />
                     {request.submitted_on_behalf && (
                       <div
                         style={{
@@ -623,6 +633,11 @@ export default function ManagerLeavePage() {
                   </td>
                   <td style={tableCellStyle}>
                     {request.reason || "-"}
+                    <LeaveClientApproval
+                      request={request}
+                      mode={role === "admin" || role === "hr" ? "admin" : "view"}
+                      onChanged={() => loadRequests(false)}
+                    />
                   </td>
                   <td style={tableCellStyle}>
                     <textarea
