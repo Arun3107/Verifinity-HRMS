@@ -14,9 +14,13 @@ import DevLogin from "./DevLogin";
 // Test-account sign-in for the local database and the staging (preview) project.
 // Never shown when the app points at the production project, whatever the flag says.
 const PRODUCTION_PROJECT_REF = "hmmutoblpnfzpmybncrz";
+const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || "");
 const DEV_LOGIN_ENABLED =
   import.meta.env.VITE_ENABLE_DEV_LOGIN === "true" &&
-  !String(import.meta.env.VITE_SUPABASE_URL || "").includes(PRODUCTION_PROJECT_REF);
+  !SUPABASE_URL.includes(PRODUCTION_PROJECT_REF);
+const IS_LOCAL_DATABASE = /\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(SUPABASE_URL);
+// Staging (hosted test project) has no Google sign-in, so only the test accounts are offered.
+const IS_STAGING = DEV_LOGIN_ENABLED && !IS_LOCAL_DATABASE;
 import { useAuth } from "../../hooks/useAuth";
 
 function GoogleIcon() {
@@ -141,7 +145,11 @@ export default function LoginPage() {
               Secure Portal
             </div>
             <h2>Welcome back</h2>
-            <p>Sign in using your authorized Google account.</p>
+            <p>
+              {IS_STAGING
+                ? "Test environment: sign in with one of the test accounts below."
+                : "Sign in using your authorized Google account."}
+            </p>
           </div>
 
           {errorText && (
@@ -151,20 +159,27 @@ export default function LoginPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleLogin}
-            disabled={loading}
-            className="login-google-button"
-          >
-            <span className="login-google-icon">
-              <GoogleIcon />
-            </span>
-            <span>{loading ? "Redirecting to Google..." : "Continue with Google"}</span>
-            <ArrowRight size={18} className="login-button-arrow" />
-          </button>
+          {!IS_STAGING && (
+            <button
+              type="button"
+              onClick={handleLogin}
+              disabled={loading}
+              className="login-google-button"
+            >
+              <span className="login-google-icon">
+                <GoogleIcon />
+              </span>
+              <span>{loading ? "Redirecting to Google..." : "Continue with Google"}</span>
+              <ArrowRight size={18} className="login-button-arrow" />
+            </button>
+          )}
 
-          {DEV_LOGIN_ENABLED && <DevLogin onError={setErrorText} />}
+          {DEV_LOGIN_ENABLED && (
+            <DevLogin
+              onError={setErrorText}
+              label={IS_LOCAL_DATABASE ? "Test login (local database)" : "Test login (staging database)"}
+            />
+          )}
 
           <div className="login-security-note">
             <ShieldCheck size={16} />
