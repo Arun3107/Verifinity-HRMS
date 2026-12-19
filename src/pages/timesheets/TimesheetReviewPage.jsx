@@ -16,12 +16,21 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
+import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
+import {
+  AttachmentBadge,
+  TimesheetAttachmentsModal,
+} from "../../components/timesheets/TimesheetAttachments";
 import { useAuth } from "../../hooks/useAuth";
 import {
+  attachmentCount,
+  decideOvertime,
+  displayDayStatus,
   formatTimeInTimezone,
   formatTimesheetDate,
   generateAllTimesheets,
@@ -30,9 +39,15 @@ import {
   getWeekEndKey,
   getTimesheetReviewWeeks,
   getWeekStartKey,
+  reviewTimesheetWeek,
   shiftWeekKey,
+  unassignedBillableNote,
   updateEmployeeTimesheetLifecycle,
 } from "../../services/timesheetService";
+
+const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
+const sumHours = (entries, field) =>
+  entries.reduce((sum, entry) => sum + Number(entry[field] || 0), 0);
 
 const adminRoles = new Set(["admin", "hr"]);
 
@@ -71,6 +86,70 @@ function Badge({ status, children }) {
       {children || status}
     </span>
   );
+}
+
+const AUDIT_ACTION_LABELS = {
+  timesheet_entry_edited: "entered or changed hours",
+  timesheet_entry_admin_corrected: "corrected hours (Admin/HR)",
+  timesheet_attachment_added: "attached a file",
+  timesheet_attachment_removed: "removed a file",
+  timesheet_overtime_approved: "approved overtime",
+  timesheet_overtime_rejected: "rejected overtime",
+};
+
+const AUDIT_FIELDS = [
+  ["actual_login_at", "Start", "time"],
+  ["actual_logout_at", "End", "time"],
+  ["hours_worked", "Worked", "hours"],
+  ["paid_hours", "Paid", "hours"],
+  ["billable_hours", "Billable", "hours"],
+  ["overtime_hours", "Overtime", "hours"],
+  ["holiday_work_hours", "Holiday work", "hours"],
+  ["day_status", "Status", "status"],
+  ["employee_remarks", "Remarks", "text"],
+];
+
+// Lists what an audit record changed, e.g. "Start: – → 09:00 am".
+function describeAuditChanges(row, timezone) {
+  const before = row.old_value || {};
+  const after = row.new_value || {};
+  if (row.action === "timesheet_attachment_added") {
+    return [{ label: "File", before: "–", after: after.file_name || "–" }];
+  }
+  if (row.action === "timesheet_attachment_removed") {
+    return [{ label: "File", before: before.file_name || "–", after: "–" }];
+  }
+  if (
+    row.action === "timesheet_overtime_approved" ||
+    row.action === "timesheet_overtime_rejected"
+  ) {
+    return [
+      {
+        label: "Overtime",
+        before: before.overtime_status || "–",
+        after: after.overtime_status || "–",
+      },
+      {
+        label: "Hours",
+        before: "",
+        after: `${Number(after.overtime_hours || 0).toFixed(2)} OT, ${Number(after.holiday_work_hours || 0).toFixed(2)} holiday`,
+      },
+    ];
+  }
+  const format = (value, kind) => {
+    if (value === null || value === undefined || value === "") return "–";
+    if (kind === "time") return formatTimeInTimezone(value, timezone);
+    if (kind === "hours") return Number(value).toFixed(2);
+    if (kind === "status") return String(value).replaceAll("_", " ");
+    return String(value);
+  };
+  return AUDIT_FIELDS.filter(
+    ([field, , kind]) => format(before[field], kind) !== format(after[field], kind),
+  ).map(([field, label, kind]) => ({
+    label,
+    before: format(before[field], kind),
+    after: format(after[field], kind),
+  }));
 }
 
 function AuditModal({ entry, onClose }) {
@@ -172,25 +251,58 @@ function AuditModal({ entry, onClose }) {
                   }}
                 >
                   <strong style={{ color: "#0f172a" }}>
-                    {row.actor_name || "System"} · {row.action}
+                    {row.actor_name || "System"}{" "}
+                    {AUDIT_ACTION_LABELS[row.action] ||
+                      String(row.action || "").replaceAll("_", " ")}
                   </strong>
                   <span style={{ color: "#64748b" }}>
                     {new Date(row.created_at).toLocaleString("en-IN")}
                   </span>
                 </div>
-                <div
-                  style={{
-                    marginTop: 7,
-                    color: "#9a3412",
-                    fontSize: 11,
-                    fontWeight: 750,
-                  }}
-                >
-                  Reason:{" "}
-                  {row.new_value?.required_edit_reason ||
-                    row.new_value?.edit_reason ||
-                    "-"}
-                </div>
+                {(() => {
+                  const changes = describeAuditChanges(
+                    row,
+                    entry.working_timezone,
+                  );
+                  return changes.length ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "4px 14px",
+                        marginTop: 7,
+                        color: "#334155",
+                        fontSize: 11,
+                      }}
+                    >
+                      {changes.map((change) => (
+                        <span key={change.label}>
+                          <strong>{change.label}:</strong> {change.before} →{" "}
+                          {change.after}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ marginTop: 7, color: "#64748b", fontSize: 11 }}>
+                      Saved with no change to hours.
+                    </div>
+                  );
+                })()}
+                {(row.new_value?.required_edit_reason ||
+                  row.new_value?.edit_reason) && (
+                  <div
+                    style={{
+                      marginTop: 7,
+                      color: "#9a3412",
+                      fontSize: 11,
+                      fontWeight: 750,
+                    }}
+                  >
+                    Reason:{" "}
+                    {row.new_value?.required_edit_reason ||
+                      row.new_value?.edit_reason}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -205,9 +317,10 @@ export default function TimesheetReviewPage() {
   const isAdmin = adminRoles.has(role);
   const [activeTab, setActiveTab] = useState("weeks");
   const [weekStart, setWeekStart] = useState(getWeekStartKey);
-  const [statusFilter, setStatusFilter] = useState("approved");
+  const [statusFilter, setStatusFilter] = useState("submitted");
+  const [returnComments, setReturnComments] = useState({});
   const [employeeFilter, setEmployeeFilter] = useState("");
-  const [modifiedOnly, setModifiedOnly] = useState(false);
+  const [correctedOnly, setCorrectedOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [weeks, setWeeks] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -218,9 +331,13 @@ export default function TimesheetReviewPage() {
   const [actionId, setActionId] = useState("");
   const [auditEntry, setAuditEntry] = useState(null);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [attachmentsView, setAttachmentsView] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
+  const [rejectingEntry, setRejectingEntry] = useState(null);
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejectError, setRejectError] = useState("");
 
   const mondayOptions = useMemo(() => {
     const currentMonday = getWeekStartKey();
@@ -258,6 +375,15 @@ export default function TimesheetReviewPage() {
       setLoading(false);
     }
   }, [isAdmin, statusFilter, weekStart]);
+
+  // Refresh attachment counts without the loading state, so open dialogs stay put.
+  const refreshQuietly = useCallback(async () => {
+    try {
+      setWeeks(await getTimesheetReviewWeeks({ weekStart, status: statusFilter }));
+    } catch (error) {
+      console.error(error);
+    }
+  }, [statusFilter, weekStart]);
 
   useEffect(() => {
     let active = true;
@@ -300,12 +426,12 @@ export default function TimesheetReviewPage() {
         !query ||
         week.employee?.full_name?.toLowerCase().includes(query) ||
         week.employee?.employee_code?.toLowerCase().includes(query);
-      const matchesModified =
-        !modifiedOnly ||
-        (week.entries || []).some((entry) => entry.manually_modified);
-      return matchesEmployee && matchesSearch && matchesModified;
+      const matchesCorrected =
+        !correctedOnly ||
+        (week.entries || []).some((entry) => entry.entry_source === "admin_corrected");
+      return matchesEmployee && matchesSearch && matchesCorrected;
     });
-  }, [employeeFilter, isAdmin, modifiedOnly, profile?.id, search, weeks]);
+  }, [employeeFilter, isAdmin, correctedOnly, profile?.id, search, weeks]);
 
   const summary = useMemo(
     () =>
@@ -316,26 +442,87 @@ export default function TimesheetReviewPage() {
             (sum, entry) => sum + Number(entry.hours_worked || 0),
             0,
           );
-          result.modified += entries.filter(
-            (entry) => entry.manually_modified,
-          ).length;
           result.leave += entries.filter(
             (entry) => entry.leave_type,
           ).length;
+          // Scheduled working days that are past and still have no hours.
           result.missing += entries.filter(
             (entry) =>
               entry.day_status === "missing_entry" &&
-              !entry.leave_type &&
-              !["upcoming", "approved_leave", "loss_of_pay"].includes(
-                entry.day_status,
-              ),
+              entry.scheduled_login_at &&
+              !entry.leave_type,
+          ).length;
+          result.overtimePending += entries.filter(
+            (entry) => entry.overtime_status === "pending",
           ).length;
           return result;
         },
-        { hours: 0, modified: 0, leave: 0, missing: 0 },
+        { hours: 0, leave: 0, missing: 0, overtimePending: 0 },
       ),
     [filteredWeeks],
   );
+
+  function openRejectOvertime(entry) {
+    setRejectNote("");
+    setRejectError("");
+    setRejectingEntry(entry);
+  }
+
+  async function confirmRejectOvertime() {
+    const note = rejectNote.trim();
+    if (!note) {
+      setRejectError("Add a note so the employee knows why the overtime is rejected.");
+      return;
+    }
+    const entry = rejectingEntry;
+    setRejectingEntry(null);
+    await handleOvertime(entry, "reject", note);
+  }
+
+  async function handleOvertime(entry, decision, note = "") {
+    setActionId(`ot:${entry.id}`);
+    setErrorText("");
+    setSuccessText("");
+    try {
+      await decideOvertime(entry.id, decision, note);
+      setSuccessText(
+        `Overtime on ${formatTimesheetDate(entry.work_date)} ${decision === "approve" ? "approved" : "rejected"}.`,
+      );
+      await refreshQuietly();
+    } catch (error) {
+      console.error(error);
+      setErrorText(error.message || "Unable to update the overtime.");
+    } finally {
+      setActionId("");
+    }
+  }
+
+  async function handleReview(week, action) {
+    const comments = (returnComments[week.id] || "").trim();
+    if (action === "return" && !comments) {
+      setErrorText("Add a note for the employee explaining what to correct.");
+      return;
+    }
+
+    setActionId(`${action}:${week.id}`);
+    setErrorText("");
+    setSuccessText("");
+    try {
+      await reviewTimesheetWeek(week.id, action, comments);
+      setSuccessText(
+        action === "approve"
+          ? `Approved ${week.employee?.full_name || "the"} timesheet.`
+          : `Returned to ${week.employee?.full_name || "the employee"} for correction.`,
+      );
+      setReturnComments((current) => ({ ...current, [week.id]: "" }));
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      setErrorText(error.message || "Unable to review the timesheet.");
+    } finally {
+      setActionId("");
+    }
+  }
 
   async function handleGenerateAll() {
     setActionId("generate");
@@ -468,8 +655,8 @@ export default function TimesheetReviewPage() {
             />
             <Metric
               icon={AlertTriangle}
-              label="Modified Entries"
-              value={summary.modified}
+              label="Days Without Hours"
+              value={summary.missing}
               tone="#ea580c"
               background="#fff7ed"
             />
@@ -479,6 +666,13 @@ export default function TimesheetReviewPage() {
               value={summary.leave}
               tone="#7c3aed"
               background="#f5f3ff"
+            />
+            <Metric
+              icon={AlertTriangle}
+              label="Overtime Pending"
+              value={summary.overtimePending}
+              tone="#b45309"
+              background="#fffbeb"
             />
           </div>
 
@@ -537,9 +731,12 @@ export default function TimesheetReviewPage() {
                 wrapperStyle={{ marginTop: 5 }}
                 style={{ ...filterFieldStyle, marginTop: 0 }}
               >
-                <option value="all">All statuses</option>
+                <option value="submitted">Waiting for review</option>
+                <option value="draft">Draft (not submitted)</option>
+                <option value="returned">Returned</option>
                 <option value="approved">Approved</option>
                 <option value="locked">Locked</option>
+                <option value="all">All statuses</option>
               </SelectField>
             </label>
             {isAdmin && (
@@ -593,11 +790,11 @@ export default function TimesheetReviewPage() {
             >
               <input
                 type="checkbox"
-                checked={modifiedOnly}
-                onChange={(event) => setModifiedOnly(event.target.checked)}
+                checked={correctedOnly}
+                onChange={(event) => setCorrectedOnly(event.target.checked)}
                 style={{ width: 16, height: 16, accentColor: "#4f46e5" }}
               />
-              Modified entries only
+              Corrected by Admin/HR only
             </label>
           </div>
 
@@ -646,16 +843,20 @@ export default function TimesheetReviewPage() {
             ) : (
               filteredWeeks.map((week) => {
                 const entries = week.entries || [];
-                const totalHours = entries.reduce(
-                  (sum, entry) => sum + Number(entry.hours_worked || 0),
-                  0,
-                );
-                const modified = entries.filter(
-                  (entry) => entry.manually_modified,
+                const totalHours = sumHours(entries, "hours_worked");
+                const billableHours = sumHours(entries, "billable_hours");
+                const lopDays = entries.filter(
+                  (entry) => entry.day_status === "loss_of_pay",
                 ).length;
                 const leaveDays = entries.filter(
                   (entry) => entry.leave_type,
                 ).length;
+                // Admin/HR can also correct someone else's submitted week while reviewing it.
+                const weekEditable =
+                  EDITABLE_WEEK_STATUSES.includes(week.status) ||
+                  (week.status === "submitted" &&
+                    week.employee_id !== profile?.id);
+                const billableNote = unassignedBillableNote(entries);
                 const expanded = expandedWeekId === week.id;
 
                 return (
@@ -710,9 +911,33 @@ export default function TimesheetReviewPage() {
                         </div>
                       </div>
                       <strong>{totalHours.toFixed(2)} hrs</strong>
-                      <span>{modified} modified</span>
-                      <span>{leaveDays} leave</span>
-                      <Badge status={week.status}>{week.status}</Badge>
+                      <span title={billableNote || undefined}>
+                        {billableHours.toFixed(2)} billable
+                        {billableNote && (
+                          <span
+                            style={{
+                              display: "block",
+                              marginTop: 2,
+                              color: "#9a3412",
+                              fontSize: 10,
+                              fontWeight: 750,
+                            }}
+                          >
+                            {billableNote.startsWith("Not billable")
+                              ? "No client assignment"
+                              : billableNote}
+                          </span>
+                        )}
+                      </span>
+                      <span>
+                        {leaveDays} leave
+                        {lopDays > 0 && ` · ${lopDays} LOP`}
+                      </span>
+                      <Badge status={week.status}>
+                        {week.auto_closed_at && week.status === "submitted"
+                          ? "auto-closed"
+                          : week.status}
+                      </Badge>
                     </button>
 
                     {expanded && (
@@ -730,11 +955,14 @@ export default function TimesheetReviewPage() {
                               <tr>
                                 {[
                                   "Date",
-                                  "Login",
-                                  "Logout",
-                                  "Hours",
+                                  "Start",
+                                  "End",
+                                  "Worked",
+                                  "Paid",
+                                  "Billable",
+                                  "OT / Holiday",
                                   "Status",
-                                  "Edit Reason",
+                                  "Reason",
                                   "Actions",
                                 ].map((header) => (
                                   <th key={header} style={tableHeaderStyle}>
@@ -748,7 +976,7 @@ export default function TimesheetReviewPage() {
                                 <tr
                                   key={entry.id}
                                   style={{
-                                    background: entry.manually_modified
+                                    background: entry.entry_source === "admin_corrected"
                                       ? "#fff7ed"
                                       : "#ffffff",
                                   }}
@@ -772,9 +1000,80 @@ export default function TimesheetReviewPage() {
                                     {Number(entry.hours_worked || 0).toFixed(2)}
                                   </td>
                                   <td style={tableCellStyle}>
-                                    <Badge status={entry.day_status}>
+                                    {Number(entry.paid_hours || 0).toFixed(2)}
+                                  </td>
+                                  <td style={tableCellStyle}>
+                                    {Number(entry.billable_hours || 0).toFixed(2)}
+                                  </td>
+                                  <td style={tableCellStyle}>
+                                    {Number(entry.overtime_hours || 0) > 0 &&
+                                      `${Number(entry.overtime_hours).toFixed(2)} OT `}
+                                    {Number(entry.holiday_work_hours || 0) > 0 &&
+                                      `${Number(entry.holiday_work_hours).toFixed(2)} holiday`}
+                                    {!Number(entry.overtime_hours || 0) &&
+                                      !Number(entry.holiday_work_hours || 0) &&
+                                      "-"}
+                                    <div>
+                                      <OvertimeStatusTag entry={entry} />
+                                    </div>
+                                    {isAdmin &&
+                                      entry.overtime_status &&
+                                      entry.overtime_status !== "none" &&
+                                      week.status !== "locked" &&
+                                      week.employee_id !== profile?.id && (
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            flexWrap: "wrap",
+                                            gap: 4,
+                                            marginTop: 4,
+                                          }}
+                                        >
+                                          {entry.overtime_status !== "approved" && (
+                                            <button
+                                              type="button"
+                                              disabled={actionId === `ot:${entry.id}`}
+                                              onClick={() => handleOvertime(entry, "approve")}
+                                              title="Count this overtime toward pay and billing. Needs the client's approval attached when the site requires it."
+                                              style={{ ...otButtonStyle, color: "#166534", borderColor: "#bbf7d0" }}
+                                            >
+                                              Approve
+                                            </button>
+                                          )}
+                                          {entry.overtime_status !== "rejected" && (
+                                            <button
+                                              type="button"
+                                              disabled={actionId === `ot:${entry.id}`}
+                                              onClick={() => openRejectOvertime(entry)}
+                                              style={{ ...otButtonStyle, color: "#991b1b", borderColor: "#fecaca" }}
+                                            >
+                                              Reject
+                                            </button>
+                                          )}
+                                          {entry.overtime_status === "pending" &&
+                                            !attachmentCount(entry) && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setAttachmentsView({
+                                                    entry,
+                                                    canChange:
+                                                      weekEditable || week.status === "approved",
+                                                  })
+                                                }
+                                                title="Attach the client's approval as proof"
+                                                style={otButtonStyle}
+                                              >
+                                                Add proof
+                                              </button>
+                                            )}
+                                        </div>
+                                      )}
+                                  </td>
+                                  <td style={tableCellStyle}>
+                                    <Badge status={displayDayStatus(entry)}>
                                       {entry.leave_type?.name ||
-                                        entry.day_status.replaceAll("_", " ")}
+                                        displayDayStatus(entry).replaceAll("_", " ")}
                                     </Badge>
                                   </td>
                                   <td
@@ -784,12 +1083,30 @@ export default function TimesheetReviewPage() {
                                     {entry.edit_reason || "-"}
                                   </td>
                                   <td style={tableCellStyle}>
-                                    <div style={{ display: "flex", gap: 5 }}>
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                      }}
+                                    >
+                                      <AttachmentBadge
+                                        count={attachmentCount(entry)}
+                                        onClick={() =>
+                                          setAttachmentsView({
+                                            entry,
+                                            canChange:
+                                              isAdmin &&
+                                              (weekEditable ||
+                                                (week.status === "approved" &&
+                                                  entry.overtime_status === "pending" &&
+                                                  week.employee_id !== profile?.id)),
+                                          })
+                                        }
+                                      />
                                       {isAdmin &&
-                                        week.status !== "locked" &&
-                                        !entry.is_full_day_leave &&
-                                        entry.day_status !==
-                                          "company_holiday" && (
+                                        weekEditable &&
+                                        !entry.is_full_day_leave && (
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -801,7 +1118,8 @@ export default function TimesheetReviewPage() {
                                             Correct
                                           </button>
                                         )}
-                                      {entry.manually_modified && (
+                                      {(entry.manually_modified ||
+                                        attachmentCount(entry) > 0) && (
                                         <button
                                           type="button"
                                           onClick={() => setAuditEntry(entry)}
@@ -812,10 +1130,8 @@ export default function TimesheetReviewPage() {
                                         </button>
                                       )}
                                       {!entry.manually_modified &&
-                                        !(
-                                          isAdmin &&
-                                          week.status !== "locked"
-                                        ) &&
+                                        !attachmentCount(entry) &&
+                                        !(isAdmin && weekEditable) &&
                                         "-"}
                                     </div>
                                   </td>
@@ -824,6 +1140,87 @@ export default function TimesheetReviewPage() {
                             </tbody>
                           </table>
                         </div>
+
+                        {week.manager_comments && (
+                          <div style={{ marginTop: 10, fontSize: 12, color: "#475569" }}>
+                            Last review note: “{week.manager_comments}”
+                          </div>
+                        )}
+
+                        {isAdmin && week.status === "submitted" && (
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 10,
+                              alignItems: "flex-end",
+                              flexWrap: "wrap",
+                              marginTop: 12,
+                              padding: 12,
+                              border: "1px solid #e2e8f0",
+                              borderRadius: 12,
+                              background: "#f8fafc",
+                            }}
+                          >
+                            <label
+                              style={{
+                                flex: "1 1 320px",
+                                fontSize: 11,
+                                fontWeight: 800,
+                                color: "#475569",
+                              }}
+                            >
+                              Note to employee (required to return)
+                              <input
+                                value={returnComments[week.id] || ""}
+                                onChange={(event) =>
+                                  setReturnComments((current) => ({
+                                    ...current,
+                                    [week.id]: event.target.value,
+                                  }))
+                                }
+                                placeholder="What should be corrected?"
+                                style={{ ...filterFieldStyle, marginTop: 5 }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => handleReview(week, "return")}
+                              disabled={Boolean(actionId)}
+                              style={{ ...smallButtonStyle, padding: "9px 12px", color: "#9a3412" }}
+                            >
+                              <RefreshCcw size={14} />
+                              {actionId === `return:${week.id}` ? "Returning..." : "Return"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReview(week, "approve")}
+                              disabled={Boolean(actionId)}
+                              style={{
+                                ...smallButtonStyle,
+                                padding: "9px 12px",
+                                background: "#16a34a",
+                                borderColor: "#16a34a",
+                                color: "#ffffff",
+                              }}
+                            >
+                              <CheckCircle2 size={14} />
+                              {actionId === `approve:${week.id}` ? "Approving..." : "Approve"}
+                            </button>
+                          </div>
+                        )}
+
+                        {isAdmin && !weekEditable && week.status !== "submitted" && (
+                          <div style={{ marginTop: 10, fontSize: 11, color: "#64748b" }}>
+                            Hours can only be corrected on draft or returned weeks.
+                          </div>
+                        )}
+                        {isAdmin && week.status === "submitted" && (
+                          <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>
+                            {weekEditable
+                              ? "Use Correct to fix hours yourself (a reason is required and recorded), or return the week so the employee fixes it."
+                              : "You cannot correct or approve your own timesheet."}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -933,6 +1330,44 @@ export default function TimesheetReviewPage() {
         </section>
       )}
 
+      {rejectingEntry && (
+        <ConfirmDialog
+          title="Reject overtime?"
+          confirmLabel="Reject overtime"
+          onConfirm={confirmRejectOvertime}
+          onCancel={() => setRejectingEntry(null)}
+        >
+          <div>
+            {formatTimesheetDate(rejectingEntry.work_date)}: the extra hours won't count
+            toward pay or billing. The employee will see your note.
+          </div>
+          <textarea
+            aria-label="Reason for rejecting the overtime"
+            placeholder="Why is this overtime rejected?"
+            value={rejectNote}
+            onChange={(event) => {
+              setRejectNote(event.target.value);
+              if (rejectError) setRejectError("");
+            }}
+            rows={3}
+            style={{
+              width: "100%",
+              marginTop: 12,
+              padding: "9px 11px",
+              border: `1px solid ${rejectError ? "#dc2626" : "#cbd5e1"}`,
+              borderRadius: 10,
+              font: "inherit",
+              boxSizing: "border-box",
+              resize: "vertical",
+            }}
+          />
+          {rejectError && (
+            <div role="alert" style={{ marginTop: 6, color: "#b91c1c", fontWeight: 700 }}>
+              {rejectError}
+            </div>
+          )}
+        </ConfirmDialog>
+      )}
       {auditEntry && (
         <AuditModal entry={auditEntry} onClose={() => setAuditEntry(null)} />
       )}
@@ -942,6 +1377,15 @@ export default function TimesheetReviewPage() {
           adminMode
           onClose={() => setEditingEntry(null)}
           onSaved={loadData}
+          onAttachmentsChanged={refreshQuietly}
+        />
+      )}
+      {attachmentsView && (
+        <TimesheetAttachmentsModal
+          entry={attachmentsView.entry}
+          canChange={attachmentsView.canChange}
+          onClose={() => setAttachmentsView(null)}
+          onChanged={refreshQuietly}
         />
       )}
     </LeavePage>
@@ -1120,4 +1564,15 @@ const sectionDescriptionStyle = {
   marginTop: 3,
   color: "#64748b",
   fontSize: 11,
+};
+
+const otButtonStyle = {
+  padding: "2px 7px",
+  border: "1px solid #cbd5e1",
+  borderRadius: 7,
+  background: "#ffffff",
+  color: "#1d4ed8",
+  fontSize: 10,
+  fontWeight: 800,
+  cursor: "pointer",
 };

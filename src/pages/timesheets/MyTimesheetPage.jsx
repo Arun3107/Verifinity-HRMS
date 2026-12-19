@@ -7,20 +7,72 @@ import {
   Clock3,
   Edit3,
   RefreshCcw,
+  Send,
   Settings2,
 } from "lucide-react";
 import { TableSkeletonRows } from "../../components/common/LoadingSkeleton";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
+import { describeScheduleDays } from "../../utils/scheduleFormat";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
+import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
+import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
+import {
+  AttachmentBadge,
+  TimesheetAttachmentsModal,
+} from "../../components/timesheets/TimesheetAttachments";
 import {
   formatTimeInTimezone,
   formatTimesheetDate,
+  attachmentCount,
+  displayDayStatus,
   getEmployeeSchedules,
+  getMonthTotals,
   getTimesheetWeek,
   getWeekEndKey,
   getWeekStartKey,
   shiftWeekKey,
+  submitTimesheetWeek,
+  unassignedBillableNote,
+  weekMonthKey,
 } from "../../services/timesheetService";
+
+const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
+const NON_EDITABLE_DAY_STATUSES = ["not_joined", "after_last_working_date"];
+
+const hours = (value) => Number(value || 0).toFixed(2);
+
+function weekStatusMessage(week) {
+  switch (week?.status) {
+    case "returned":
+      return {
+        tone: "warning",
+        text: `Returned by Admin/HR${week.manager_comments ? `: "${week.manager_comments}"` : ""}. Correct your hours and submit again.`,
+      };
+    case "submitted":
+      return {
+        tone: "info",
+        text: week.auto_closed_at
+          ? "Not submitted by the Monday deadline, so the system closed it. Working days without hours were marked loss of pay. It is waiting for Admin/HR review; ask HR to return it if you need to correct it."
+          : "Submitted. Waiting for Admin/HR review; you can't edit it unless it is returned.",
+      };
+    case "approved":
+      return { tone: "success", text: "Approved by Admin/HR." };
+    case "locked":
+      return { tone: "info", text: "Locked for payroll. No further changes." };
+    default:
+      return {
+        tone: "neutral",
+        text: "Enter your start and end time for every working day, then submit. Deadline: end of Monday after the week ends; days still empty then become loss of pay.",
+      };
+  }
+}
+
+const MESSAGE_TONES = {
+  warning: { background: "#fff7ed", color: "#9a3412", border: "#fed7aa" },
+  info: { background: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  success: { background: "#f0fdf4", color: "#166534", border: "#bbf7d0" },
+  neutral: { background: "#f8fafc", color: "#334155", border: "#e2e8f0" },
+};
 
 const DAY_STATUS_LABELS = {
   worked: "Worked",
@@ -33,6 +85,7 @@ const DAY_STATUS_LABELS = {
   not_joined: "Not Joined",
   after_last_working_date: "After Last Working Date",
   missing_entry: "Missing Entry",
+  not_scheduled: "Not Scheduled",
   upcoming: "Upcoming",
 };
 
@@ -81,6 +134,21 @@ function StatusBadge({ status, label }) {
       {label || DAY_STATUS_LABELS[status] || status}
     </span>
   );
+}
+
+
+// Which days the employee may enter hours for. Shared by the row buttons and bulk edit.
+// Holidays and days off stay editable so holiday or extra work can be recorded.
+function entryEditState(entry, isWeekEditable) {
+  const canEdit =
+    isWeekEditable &&
+    entry.work_date <= getDateKeyInTimezone(entry.working_timezone) &&
+    !entry.is_full_day_leave &&
+    !NON_EDITABLE_DAY_STATUSES.includes(entry.day_status);
+  const needsHours = Boolean(
+    canEdit && entry.scheduled_login_at && !entry.holiday_id && !entry.actual_login_at,
+  );
+  return { canEdit, needsHours };
 }
 
 function getDateKeyInTimezone(timezone) {
@@ -142,9 +210,18 @@ export default function MyTimesheetPage() {
   const [weekStart, setWeekStart] = useState(getWeekStartKey);
   const [week, setWeek] = useState(null);
   const [schedules, setSchedules] = useState([]);
+  // Latest version still in use (replaced and rejected ones are history only).
+  const editableSchedule =
+    schedules.find((schedule) => !["replaced", "rejected"].includes(schedule.status)) || null;
   const [editingEntry, setEditingEntry] = useState(null);
+  const [bulkEditing, setBulkEditing] = useState(false);
+  const [attachmentsEntry, setAttachmentsEntry] = useState(null);
+  const [monthTotals, setMonthTotals] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [successText, setSuccessText] = useState("");
+  const [scheduleNotice, setScheduleNotice] = useState("");
 
   const loadWeek = useCallback(async () => {
     setLoading(true);
@@ -164,6 +241,32 @@ export default function MyTimesheetPage() {
       setLoading(false);
     }
   }, [weekStart]);
+
+  // Refresh attachment counts without the loading state, so open dialogs stay put.
+  const refreshWeekQuietly = useCallback(async () => {
+    try {
+      setWeek(await getTimesheetWeek(weekStart));
+    } catch (error) {
+      console.error(error);
+    }
+  }, [weekStart]);
+
+  // Month-to-date totals for the month this week belongs to; reloads whenever the week does.
+  useEffect(() => {
+    if (!week?.employee_id || !week?.week_start) return undefined;
+    let active = true;
+    const monthKey = weekMonthKey(week.week_start);
+
+    getMonthTotals(week.employee_id, monthKey)
+      .then((result) => {
+        if (active) setMonthTotals({ ...result, monthKey });
+      })
+      .catch((error) => console.error(error));
+
+    return () => {
+      active = false;
+    };
+  }, [week]);
 
   useEffect(() => {
     let active = true;
@@ -191,11 +294,13 @@ export default function MyTimesheetPage() {
 
   const totals = useMemo(() => {
     const entries = week?.entries || [];
+    const sum = (field) =>
+      entries.reduce((total, entry) => total + Number(entry[field] || 0), 0);
     return {
-      hours: entries.reduce(
-        (sum, entry) => sum + Number(entry.hours_worked || 0),
-        0,
-      ),
+      hours: sum("hours_worked"),
+      paid: sum("paid_hours"),
+      billable: sum("billable_hours"),
+      overtime: sum("overtime_hours") + sum("holiday_work_hours"),
       missing: entries.filter((entry) => {
         if (
           entry.leave_request_id ||
@@ -207,7 +312,8 @@ export default function MyTimesheetPage() {
         }
 
         return (
-          entry.day_status === "missing_entry" ||
+          // Without a schedule every day is stored as missing_entry; only working days count.
+          (entry.day_status === "missing_entry" && entry.scheduled_login_at) ||
           (entry.scheduled_login_at &&
             !entry.is_full_day_leave &&
             entry.day_status !== "company_holiday" &&
@@ -219,7 +325,43 @@ export default function MyTimesheetPage() {
     };
   }, [week]);
 
-  const isEditable = week?.status !== "locked";
+  const isEditable = EDITABLE_WEEK_STATUSES.includes(week?.status || "draft");
+  // The database accepts a submission only after the week's last scheduled working day.
+  const workingDaysAhead = (week?.entries || []).some(
+    (entry) => entry.day_status === "upcoming" && entry.scheduled_login_at,
+  );
+  // No scheduled working day (no schedule yet, or the whole week is leave or holidays):
+  // there is nothing to fill in or submit.
+  const hasWorkingDays = (week?.entries || []).some(
+    (entry) => entry.scheduled_login_at,
+  );
+  const submitBlockedReason = workingDaysAhead
+    ? "You can submit after the last working day of this week"
+    : totals.missing > 0
+      ? "Enter hours for every working day before submitting"
+      : "";
+  const bulkEditableEntries = (week?.entries || [])
+    .map((entry) => ({ ...entry, ...entryEditState(entry, isEditable) }))
+    .filter((entry) => entry.canEdit);
+  const statusMessage = weekStatusMessage(week);
+  const messageTone = MESSAGE_TONES[statusMessage.tone];
+
+  async function handleSubmitWeek() {
+    if (!week?.id) return;
+    setSubmitting(true);
+    setErrorText("");
+    setSuccessText("");
+    try {
+      await submitTimesheetWeek(week.id);
+      setSuccessText("Timesheet submitted for Admin/HR review.");
+      await loadWeek();
+    } catch (error) {
+      console.error(error);
+      setErrorText(error.message || "Unable to submit the timesheet.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div
@@ -303,7 +445,7 @@ export default function MyTimesheetPage() {
                 }}
               >
                 {activeTab === "timesheet"
-                  ? "Review generated entries and correct exceptions only."
+                  ? "Enter your hours for each working day and submit the week."
                   : "Update working days and shift times with an effective date."}
               </p>
             </div>
@@ -424,6 +566,8 @@ export default function MyTimesheetPage() {
           type="button"
           onClick={() => {
             setLoading(true);
+            setErrorText("");
+            setSuccessText("");
             setWeekStart(shiftWeekKey(weekStart, -1));
           }}
           style={{
@@ -445,17 +589,59 @@ export default function MyTimesheetPage() {
             {formatTimesheetDate(weekStart)} –{" "}
             {formatTimesheetDate(getWeekEndKey(weekStart))}
           </div>
-          <div style={{ marginTop: 4 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              marginTop: 4,
+            }}
+          >
             <StatusBadge
               status={week?.status || "draft"}
               label={WEEK_STATUS_LABELS[week?.status] || "Draft"}
             />
+            {weekStart === getWeekStartKey() ? (
+              <span style={{ fontSize: 11, fontWeight: 800, color: "#64748b" }}>
+                This week
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setErrorText("");
+                  setSuccessText("");
+                  setWeekStart(getWeekStartKey());
+                }}
+                title="Go back to the current week"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "4px 9px",
+                  border: "1px solid #bfdbfe",
+                  borderRadius: 999,
+                  background: "#eff6ff",
+                  color: "#1d4ed8",
+                  fontSize: 11,
+                  fontWeight: 850,
+                  cursor: "pointer",
+                }}
+              >
+                <CalendarClock size={12} />
+                Back to this week
+              </button>
+            )}
           </div>
         </div>
         <button
           type="button"
           onClick={() => {
             setLoading(true);
+            setErrorText("");
+            setSuccessText("");
             setWeekStart(shiftWeekKey(weekStart, 1));
           }}
           style={{
@@ -484,33 +670,104 @@ export default function MyTimesheetPage() {
       >
         <SummaryCard
           icon={Clock3}
-          label="Weekly Hours"
-          value={totals.hours.toFixed(2)}
+          label="Hours Worked"
+          value={hours(totals.hours)}
           tone="#2563eb"
           background="#eff6ff"
         />
         <SummaryCard
-          icon={AlertCircle}
-          label="Missing Entries"
-          value={totals.missing}
-          tone="#dc2626"
-          background="#fef2f2"
+          icon={CalendarClock}
+          label="Paid Hours"
+          value={hours(totals.paid)}
+          tone="#0891b2"
+          background="#ecfeff"
         />
         <SummaryCard
           icon={Edit3}
-          label="Modified Entries"
-          value={totals.modified}
+          label="Overtime / Holiday Work"
+          value={hours(totals.overtime)}
           tone="#ea580c"
           background="#fff7ed"
         />
         <SummaryCard
-          icon={CalendarClock}
-          label="Leave Days"
-          value={totals.leave}
-          tone="#0891b2"
-          background="#ecfeff"
+          icon={AlertCircle}
+          label="Days Without Hours"
+          value={totals.missing}
+          tone="#dc2626"
+          background="#fef2f2"
         />
       </div>
+
+      {monthTotals && (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "6px 18px",
+            marginTop: 12,
+            padding: "10px 14px",
+            border: "1px solid #e2e8f0",
+            borderRadius: 12,
+            background: "#ffffff",
+            color: "#334155",
+            fontSize: 12,
+          }}
+        >
+          <strong style={{ color: "#0f172a" }}>
+            {new Date(`${monthTotals.monthKey}T00:00:00`).toLocaleDateString(
+              "en-GB",
+              { month: "long", year: "numeric" },
+            )}{" "}
+            month total
+          </strong>
+          <span>Worked {hours(monthTotals.worked)} h</span>
+          <span>Paid {hours(monthTotals.paid)} h</span>
+          <span>Billable {hours(monthTotals.billable)} h</span>
+          <span>OT / Holiday {hours(monthTotals.overtime)} h</span>
+          {monthTotals.missingDays > 0 && (
+            <span style={{ color: "#b91c1c", fontWeight: 750 }}>
+              {monthTotals.missingDays} day(s) without hours
+            </span>
+          )}
+          {monthTotals.lossOfPayDays > 0 && (
+            <span style={{ color: "#b91c1c", fontWeight: 750 }}>
+              {monthTotals.lossOfPayDays} loss-of-pay day(s)
+            </span>
+          )}
+        </div>
+      )}
+
+      <div
+        style={{
+          marginTop: 12,
+          padding: 12,
+          borderRadius: 12,
+          border: `1px solid ${messageTone.border}`,
+          background: messageTone.background,
+          color: messageTone.color,
+          fontSize: 12,
+          fontWeight: 750,
+        }}
+      >
+        {statusMessage.text}
+      </div>
+
+      {successText && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: 12,
+            borderRadius: 12,
+            background: "#f0fdf4",
+            color: "#166534",
+            fontSize: 12,
+            fontWeight: 750,
+          }}
+        >
+          {successText}
+        </div>
+      )}
 
       {errorText && (
         <div
@@ -539,23 +796,53 @@ export default function MyTimesheetPage() {
       >
         <div
           style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
             padding: "15px 17px",
             borderBottom: "1px solid #e2e8f0",
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>
-            Weekly Entries
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 900, color: "#0f172a" }}>
+              Weekly Entries
+            </div>
+            <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
+              Times are displayed in each entry’s working timezone.
+            </div>
           </div>
-          <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
-            Times are displayed in each entry’s working timezone.
-          </div>
+          {!loading && bulkEditableEntries.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setBulkEditing(true)}
+              title="Enter the same hours for several days at once"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "9px 12px",
+                border: "1px solid #2563eb",
+                borderRadius: 10,
+                background: "#ffffff",
+                color: "#2563eb",
+                fontSize: 12,
+                fontWeight: 850,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <CalendarClock size={14} />
+              Bulk Edit
+            </button>
+          )}
         </div>
 
         <div style={{ overflowX: "auto" }}>
           <table
             style={{
               width: "100%",
-              minWidth: 950,
+              minWidth: 1100,
               borderCollapse: "collapse",
               tableLayout: "fixed",
             }}
@@ -563,14 +850,17 @@ export default function MyTimesheetPage() {
             <thead style={{ background: "#f8fafc" }}>
               <tr>
                 {[
-                  ["Date", 120],
-                  ["Day", 95],
-                  ["Login", 115],
-                  ["Logout", 115],
-                  ["Hours", 75],
+                  ["Date", 110],
+                  ["Day", 70],
+                  ["Start", 100],
+                  ["End", 100],
+                  ["Worked", 70],
+                  ["Paid", 65],
+                  ["Billable", 70],
+                  ["OT / Holiday", 90],
                   ["Status", 150],
-                  ["Remarks / Reason", 260],
-                  ["Action", 90],
+                  ["Remarks / Reason", 190],
+                  ["Action", 100],
                 ].map(([header, width]) => (
                   <th
                     key={header}
@@ -593,19 +883,13 @@ export default function MyTimesheetPage() {
             </thead>
             <tbody>
               {loading ? (
-                <TableSkeletonRows rows={7} columns={8} />
+                <TableSkeletonRows rows={7} columns={11} />
               ) : (
                 (week?.entries || []).map((entry) => {
-                  const canEditDate =
-                    entry.work_date <=
-                    getDateKeyInTimezone(entry.working_timezone);
-                  const canEdit =
-                    isEditable &&
-                    canEditDate &&
-                    !entry.is_full_day_leave &&
-                    entry.day_status !== "company_holiday" &&
-                    entry.day_status !== "not_joined" &&
-                    entry.day_status !== "after_last_working_date";
+                  const { canEdit, needsHours } = entryEditState(
+                    entry,
+                    isEditable,
+                  );
 
                   return (
                     <tr
@@ -643,29 +927,58 @@ export default function MyTimesheetPage() {
                           color: "#0f172a",
                         }}
                       >
-                        {Number(entry.hours_worked || 0).toFixed(2)}
+                        {hours(entry.hours_worked)}
+                      </td>
+                      <td style={tableCellStyle}>{hours(entry.paid_hours)}</td>
+                      <td style={tableCellStyle}>
+                        {hours(entry.billable_hours)}
+                      </td>
+                      <td style={tableCellStyle}>
+                        {Number(entry.overtime_hours || 0) > 0 &&
+                          `${hours(entry.overtime_hours)} OT`}
+                        {Number(entry.holiday_work_hours || 0) > 0 &&
+                          `${hours(entry.holiday_work_hours)} holiday`}
+                        {!Number(entry.overtime_hours || 0) &&
+                          !Number(entry.holiday_work_hours || 0) &&
+                          "-"}
+                        <div>
+                          <OvertimeStatusTag entry={entry} />
+                        </div>
                       </td>
                       <td style={tableCellStyle}>
                         <StatusBadge
-                          status={entry.day_status}
+                          status={displayDayStatus(entry)}
                           label={
                             entry.leave_type?.name ||
                             entry.holiday?.name ||
-                            DAY_STATUS_LABELS[entry.day_status]
+                            DAY_STATUS_LABELS[displayDayStatus(entry)]
                           }
                         />
                       </td>
                       <td style={tableCellStyle}>
                         <div
-                          title={entry.employee_remarks || ""}
                           style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            fontSize: 12,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            minWidth: 0,
                           }}
                         >
-                          {entry.employee_remarks || "-"}
+                          <AttachmentBadge
+                            count={attachmentCount(entry)}
+                            onClick={() => setAttachmentsEntry(entry)}
+                          />
+                          <div
+                            title={entry.employee_remarks || ""}
+                            style={{
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              fontSize: 12,
+                            }}
+                          >
+                            {entry.employee_remarks || "-"}
+                          </div>
                         </div>
                         {entry.edit_reason && (
                           <div
@@ -691,18 +1004,20 @@ export default function MyTimesheetPage() {
                           onClick={() => setEditingEntry(entry)}
                           title={
                             canEdit
-                              ? "Edit this entry"
-                              : "This entry cannot be edited"
+                              ? "Enter or change hours for this day"
+                              : "This day cannot be edited"
                           }
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 5,
                             padding: "7px 9px",
-                            border: "1px solid #cbd5e1",
+                            border: needsHours
+                              ? "1px solid #2563eb"
+                              : "1px solid #cbd5e1",
                             borderRadius: 8,
-                            background: "#ffffff",
-                            color: "#2563eb",
+                            background: needsHours ? "#2563eb" : "#ffffff",
+                            color: needsHours ? "#ffffff" : "#2563eb",
                             fontSize: 11,
                             fontWeight: 850,
                             cursor: canEdit ? "pointer" : "not-allowed",
@@ -710,7 +1025,7 @@ export default function MyTimesheetPage() {
                           }}
                         >
                           <Edit3 size={14} />
-                          Edit
+                          {needsHours ? "Add hours" : "Edit"}
                         </button>
                       </td>
                     </tr>
@@ -733,10 +1048,49 @@ export default function MyTimesheetPage() {
           }}
         >
           <div style={{ fontSize: 12, color: "#64748b", fontWeight: 750 }}>
-            {totals.missing > 0
-              ? `${totals.missing} entry(s) need attention`
-              : "Timesheet is up to date"}
+            {!hasWorkingDays
+              ? "No working days are scheduled for this week, so there is nothing to submit. If this is wrong, set your schedule in the My Schedule tab or ask HR."
+              : totals.missing > 0
+              ? `${totals.missing} working day(s) still need hours`
+              : workingDaysAhead
+                ? `Up to date. Submit after the last working day · Billable so far: ${hours(totals.billable)} h`
+                : `Billable this week: ${hours(totals.billable)} h`}
+            {hasWorkingDays && unassignedBillableNote(week?.entries) && (
+              <span style={{ color: "#9a3412" }}>
+                {" · "}
+                {unassignedBillableNote(week?.entries)}
+              </span>
+            )}
           </div>
+          {isEditable && week?.id && hasWorkingDays && (
+            <button
+              type="button"
+              onClick={handleSubmitWeek}
+              disabled={submitting || loading || Boolean(submitBlockedReason)}
+              title={
+                submitBlockedReason || "Send this week to Admin/HR for review"
+              }
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "10px 14px",
+                border: 0,
+                borderRadius: 10,
+                background: "#2563eb",
+                color: "#ffffff",
+                fontSize: 12,
+                fontWeight: 850,
+                cursor:
+                  submitting || submitBlockedReason ? "not-allowed" : "pointer",
+                opacity:
+                  submitting || loading || submitBlockedReason ? 0.5 : 1,
+              }}
+            >
+              <Send size={14} />
+              {submitting ? "Submitting..." : "Submit Week"}
+            </button>
+          )}
         </div>
       </section>
         </>
@@ -753,9 +1107,13 @@ export default function MyTimesheetPage() {
           }}
         >
           <ScheduleEditor
-            key={schedules[0]?.id || "new-schedule"}
-            initialSchedule={schedules[0] || null}
-            onSaved={loadWeek}
+            key={editableSchedule?.id || "new-schedule"}
+            initialSchedule={editableSchedule}
+            savedNotice={scheduleNotice}
+            onSaved={() => {
+              setScheduleNotice("Schedule saved.");
+              loadWeek();
+            }}
           />
 
           <div
@@ -809,10 +1167,23 @@ export default function MyTimesheetPage() {
                           fontWeight: 900,
                         }}
                       >
-                        Effective {formatTimesheetDate(schedule.effective_from)}
-                        {schedule.effective_to
-                          ? ` to ${formatTimesheetDate(schedule.effective_to)}`
-                          : " onwards"}
+                        {schedule.status === "replaced"
+                          ? `Was effective ${formatTimesheetDate(schedule.effective_from)}; replaced by a later save for the same date`
+                          : `Effective ${formatTimesheetDate(schedule.effective_from)}${
+                              schedule.effective_to
+                                ? ` to ${formatTimesheetDate(schedule.effective_to)}`
+                                : " onwards"
+                            }`}
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 4,
+                          color: "#334155",
+                          fontSize: 12,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {describeScheduleDays(schedule.days)}
                       </div>
                       <div
                         style={{
@@ -832,7 +1203,9 @@ export default function MyTimesheetPage() {
                       label={
                         schedule.status === "approved"
                           ? "Saved Version"
-                          : schedule.status.replaceAll("_", " ")
+                          : schedule.status === "replaced"
+                            ? "Replaced"
+                            : schedule.status.replaceAll("_", " ")
                       }
                     />
                   </div>
@@ -847,6 +1220,24 @@ export default function MyTimesheetPage() {
         <TimesheetEntryEditModal
           entry={editingEntry}
           onClose={() => setEditingEntry(null)}
+          onSaved={loadWeek}
+          onAttachmentsChanged={refreshWeekQuietly}
+        />
+      )}
+
+      {attachmentsEntry && (
+        <TimesheetAttachmentsModal
+          entry={attachmentsEntry}
+          canChange={isEditable}
+          onClose={() => setAttachmentsEntry(null)}
+          onChanged={refreshWeekQuietly}
+        />
+      )}
+
+      {bulkEditing && (
+        <TimesheetBulkEditModal
+          entries={bulkEditableEntries}
+          onClose={() => setBulkEditing(false)}
           onSaved={loadWeek}
         />
       )}

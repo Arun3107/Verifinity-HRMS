@@ -174,11 +174,16 @@ export async function recalculateLeaveBalances(employeeId = null) {
  * Create Holiday
  */
 export async function createHoliday(payload) {
-  const { data: existingHoliday, error: lookupError } = await supabase
+  // A date can be a holiday once per site (client_site_id null = company-wide).
+  let lookup = supabase
     .from("holiday_calendar")
     .select("id")
-    .eq("holiday_date", payload.holiday_date)
-    .maybeSingle();
+    .eq("holiday_date", payload.holiday_date);
+  lookup = payload.client_site_id
+    ? lookup.eq("client_site_id", payload.client_site_id)
+    : lookup.is("client_site_id", null);
+
+  const { data: existingHoliday, error: lookupError } = await lookup.maybeSingle();
 
   if (lookupError) throw lookupError;
 
@@ -235,16 +240,37 @@ export async function deleteHoliday(id) {
 /**
  * Holiday Calendar
  */
-export async function getHolidayCalendar() {
-  const { data, error } = await supabase
+export async function getHolidayCalendar({ siteId } = {}) {
+  // siteId: a client site id, null for company-wide only, undefined for every holiday.
+  let query = supabase
     .from("holiday_calendar")
     .select("*")
     .eq("is_active", true)
     .order("holiday_date");
 
+  if (siteId === null) query = query.is("client_site_id", null);
+  else if (siteId) query = query.eq("client_site_id", siteId);
+
+  const { data, error } = await query;
+
   if (error) throw error;
 
   return data || [];
+}
+
+/**
+ * Holidays that apply to the signed-in employee (their client site's calendar,
+ * or the company-wide one when they have no assignment).
+ */
+export async function getMyHolidays(startDate, endDate) {
+  const { data, error } = await supabase.rpc("get_my_holidays", {
+    p_start_date: startDate,
+    p_end_date: endDate,
+  });
+
+  if (error) throw error;
+
+  return (data || []).map((row) => ({ holiday_date: row.holiday_date, name: row.name }));
 }
 
 /**
@@ -627,4 +653,130 @@ export async function getApprovedLeaveRequestsForManager(
   if (error) throw error;
 
   return data || [];
+}
+
+/**
+ * Phase 2: negative balance preview, client-approval proof, leave calendar.
+ */
+
+// How a request would be booked: paid days and, past the negative limit, Leave Without Pay days.
+export async function previewLeaveRequest(payload) {
+  const { data, error } = await supabase.rpc("preview_leave_request", {
+    p_leave_type_id: payload.leave_type_id,
+    p_start_date: payload.start_date,
+    p_end_date: payload.end_date,
+    p_is_half_day: payload.is_half_day || false,
+    p_half_day_date: payload.half_day_date || null,
+    p_employee_id: payload.employee_id || null,
+  });
+
+  if (error) throw error;
+  return data;
+}
+
+const LEAVE_PROOF_BUCKET = "leave-attachments";
+const LEAVE_PROOF_TYPES = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  pdf: "application/pdf",
+  eml: "message/rfc822",
+  msg: "application/vnd.ms-outlook",
+};
+export const LEAVE_PROOF_ACCEPT = Object.keys(LEAVE_PROOF_TYPES)
+  .map((extension) => `.${extension}`)
+  .join(",");
+
+// Upload the client's approval for a leave request (replaces any earlier file).
+export async function uploadLeaveProof(request, file) {
+  const mimeType = LEAVE_PROOF_TYPES[file.name.split(".").pop()?.toLowerCase()];
+  if (!mimeType) {
+    throw new Error("Only PNG, JPG, PDF, EML and MSG files can be attached.");
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error(`${file.name} is larger than 5 MB.`);
+  }
+
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const filePath = `${request.employee_id}/${request.id}/${Date.now()}-${safeFileName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(LEAVE_PROOF_BUCKET)
+    // Re-wrap so the upload carries our MIME type: browsers often leave .eml/.msg untyped,
+    // and supabase-js sends a File's own type (application/octet-stream), which the bucket rejects.
+    .upload(filePath, new Blob([file], { type: mimeType }), { contentType: mimeType, upsert: false });
+  if (uploadError) throw uploadError;
+
+  const { data: replacedPath, error } = await supabase.rpc("set_leave_attachment", {
+    p_request_id: request.id,
+    p_storage_path: filePath,
+    p_file_name: file.name,
+  });
+
+  if (error) {
+    await supabase.storage.from(LEAVE_PROOF_BUCKET).remove([filePath]);
+    throw error;
+  }
+
+  if (replacedPath) {
+    await supabase.storage.from(LEAVE_PROOF_BUCKET).remove([replacedPath]);
+  }
+}
+
+export async function removeLeaveProof(requestId) {
+  const { data: storagePath, error } = await supabase.rpc("remove_leave_attachment", {
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+  if (storagePath) {
+    await supabase.storage.from(LEAVE_PROOF_BUCKET).remove([storagePath]);
+  }
+}
+
+// Open the proof in a new tab through a 5-minute signed link.
+export async function openLeaveProof(storagePath) {
+  const tab = window.open("", "_blank");
+  if (!tab) {
+    throw new Error("Your browser blocked the new tab. Allow pop-ups for this site and try again.");
+  }
+  try {
+    const { data, error } = await supabase.storage
+      .from(LEAVE_PROOF_BUCKET)
+      .createSignedUrl(storagePath, 60 * 5);
+    if (error) throw error;
+    tab.opener = null;
+    tab.location.href = data.signedUrl;
+  } catch (error) {
+    tab.close();
+    throw error;
+  }
+}
+
+export async function setLeaveClientApproved(requestId, approved) {
+  const { data, error } = await supabase.rpc("set_leave_client_approved", {
+    p_request_id: requestId,
+    p_approved: approved,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function getLeaveCalendar({ startDate, endDate, clientId = null, siteId = null }) {
+  const { data, error } = await supabase.rpc("get_leave_calendar", {
+    p_start_date: startDate,
+    p_end_date: endDate,
+    p_client_id: clientId,
+    p_client_site_id: siteId,
+  });
+  if (error) throw error;
+  return data || [];
+}
+// Extra sentence for the "submitted" message when some or all days became Leave Without Pay.
+export function splitMessage(created) {
+  const lwpDays = Number(created?.lwp_days || 0);
+  if (!lwpDays) return "";
+  const paidDays = Number(created?.paid_days || 0);
+  return paidDays
+    ? ` ${paidDays} day(s) are paid leave and ${lwpDays} day(s) were booked as Leave Without Pay, because paid leave can only go down to -5 days.`
+    : ` All ${lwpDays} day(s) were booked as Leave Without Pay, because paid leave can only go down to -5 days.`;
 }

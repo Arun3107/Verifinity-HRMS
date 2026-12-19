@@ -4,7 +4,9 @@ import {
   Users,
   Clock,
   CalendarDays,
+  CalendarRange,
   Building2,
+  Briefcase,
   BarChart3,
   ShieldCheck,
   UserRound,
@@ -44,6 +46,12 @@ const employeeLinks = [
     icon: ShieldCheck,
     roles: ["manager"],
   },
+  {
+    label: "Leave Calendar",
+    path: "/leave-calendar",
+    icon: CalendarRange,
+    roles: ["manager"],
+  },
 ];
 
 const adminLinks = [
@@ -66,6 +74,12 @@ const adminLinks = [
     roles: ["admin", "hr"],
   },
   {
+    label: "Clients & Sites",
+    path: "/clients",
+    icon: Briefcase,
+    roles: ["admin", "hr"],
+  },
+  {
     label: "Holiday Management",
     path: "/holidays",
     icon: CalendarDays,
@@ -75,6 +89,12 @@ const adminLinks = [
     label: "Leave Approvals",
     path: "/manager-leave",
     icon: ShieldCheck,
+    roles: ["admin", "hr"],
+  },
+  {
+    label: "Leave Calendar",
+    path: "/leave-calendar",
+    icon: CalendarRange,
     roles: ["admin", "hr"],
   },
   {

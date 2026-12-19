@@ -15,6 +15,7 @@ import {
   getHolidayCalendar,
   updateHoliday,
 } from "../../services/leaveService";
+import { getActiveSites, siteLabel, countryLabel } from "../../services/clientService";
 import {
   EmptyTableRow,
   FormGrid,
@@ -31,15 +32,38 @@ import {
   tableCellStyle,
 } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
+import SelectField from "../../components/common/SelectField";
 
 const initialForm = {
   holiday_date: "",
   name: "",
 };
 
+// "" = company-wide calendar; otherwise a client site id.
+const COMPANY_WIDE = "";
+
+// Parses lines like "2027-01-26, Republic Day" (comma or tab separated).
+function parseBulkHolidays(text) {
+  const rows = [];
+  const problems = [];
+  text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .forEach((line, index) => {
+      const match = line.match(/^(\d{4}-\d{2}-\d{2})\s*[,\t]\s*(.+)$/);
+      if (match) rows.push({ holiday_date: match[1], name: match[2].trim() });
+      else problems.push(`Line ${index + 1}: "${line}"`);
+    });
+  return { rows, problems };
+}
+
 export default function HolidayManagementPage() {
   const [holidays, setHolidays] = useState([]);
+  const [sites, setSites] = useState([]);
+  const [siteId, setSiteId] = useState(COMPANY_WIDE);
   const [form, setForm] = useState(initialForm);
+  const [bulkText, setBulkText] = useState("");
   const [editingId, setEditingId] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -47,12 +71,16 @@ export default function HolidayManagementPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const calendarFilter = siteId === COMPANY_WIDE ? null : siteId;
+  const selectedSite = sites.find((site) => site.id === siteId);
+  const calendarName = selectedSite ? siteLabel(selectedSite) : "Company-wide";
+
   async function loadHolidays(showLoading = true) {
     if (showLoading) setLoading(true);
     setError("");
 
     try {
-      setHolidays(await getHolidayCalendar());
+      setHolidays(await getHolidayCalendar({ siteId: calendarFilter }));
     } catch (err) {
       setError(err.message || "Unable to load holidays.");
     } finally {
@@ -62,8 +90,18 @@ export default function HolidayManagementPage() {
 
   useEffect(() => {
     let active = true;
+    getActiveSites()
+      .then((data) => active && setSites(data))
+      .catch((err) => active && setError(err.message || "Unable to load client sites."));
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    getHolidayCalendar()
+  useEffect(() => {
+    let active = true;
+
+    getHolidayCalendar({ siteId: siteId === COMPANY_WIDE ? null : siteId })
       .then((data) => {
         if (active) setHolidays(data);
       })
@@ -77,7 +115,44 @@ export default function HolidayManagementPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [siteId]);
+
+  function handleSiteChange(event) {
+    setSiteId(event.target.value);
+    setEditingId("");
+    setForm(initialForm);
+    setError("");
+    setSuccess("");
+  }
+
+  async function handleBulkAdd() {
+    setError("");
+    setSuccess("");
+    const { rows, problems } = parseBulkHolidays(bulkText);
+
+    if (problems.length) {
+      setError(`Use one "YYYY-MM-DD, Holiday name" per line. Could not read: ${problems.slice(0, 3).join("; ")}`);
+      return;
+    }
+    if (!rows.length) {
+      setError("Paste at least one holiday.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      for (const row of rows) {
+        await createHoliday({ ...row, client_site_id: calendarFilter });
+      }
+      setBulkText("");
+      setSuccess(`${rows.length} holiday(s) saved to the ${calendarName} calendar.`);
+      await loadHolidays(false);
+    } catch (err) {
+      setError(err.message || "Unable to save holidays.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -128,6 +203,7 @@ export default function HolidayManagementPage() {
       const values = {
         holiday_date: form.holiday_date,
         name: form.name.trim(),
+        client_site_id: calendarFilter,
       };
 
       if (editingId) {
@@ -176,7 +252,7 @@ export default function HolidayManagementPage() {
     <LeavePage
       icon={CalendarDays}
       title="Holiday Management"
-      description="Configure holidays excluded from employee leave calculations."
+      description="Holiday calendars per client site, used for leave and timesheets."
       headerContent={
         <div
           style={{
@@ -199,6 +275,29 @@ export default function HolidayManagementPage() {
       {error && <LeaveAlert type="error">{error}</LeaveAlert>}
       {success && <LeaveAlert type="success">{success}</LeaveAlert>}
 
+      <div style={{ marginBottom: 18 }}>
+        <LeaveSection
+          icon={CalendarDays}
+          title="Calendar"
+          description="Each client site has its own holidays. Employees follow their site's calendar; the company-wide calendar applies only to staff with no client assignment."
+        >
+          <SelectField
+            value={siteId}
+            onChange={handleSiteChange}
+            style={inputStyle}
+            wrapperStyle={{ maxWidth: 420 }}
+            aria-label="Holiday calendar"
+          >
+            <option value={COMPANY_WIDE}>Company-wide (internal staff)</option>
+            {sites.map((site) => (
+              <option key={site.id} value={site.id}>
+                {siteLabel(site)} ({countryLabel(site.country_code)})
+              </option>
+            ))}
+          </SelectField>
+        </LeaveSection>
+      </div>
+
       <div
         style={{
           display: "grid",
@@ -210,7 +309,7 @@ export default function HolidayManagementPage() {
         <LeaveSection
           icon={editingId ? Pencil : Plus}
           title={editingId ? "Edit Holiday" : "Add Holiday"}
-          description="Add a date once; duplicate holiday dates are not allowed."
+          description={`Adds to the ${calendarName} calendar. A date can appear once per calendar.`}
         >
           <form onSubmit={handleSubmit}>
             <FormGrid minWidth={210}>
@@ -255,19 +354,38 @@ export default function HolidayManagementPage() {
         </LeaveSection>
 
         <LeaveSection
+          icon={ListChecks}
+          title="Bulk Add"
+          description={`Paste a year's list into the ${calendarName} calendar: one "YYYY-MM-DD, Holiday name" per line.`}
+        >
+          <textarea
+            value={bulkText}
+            onChange={(event) => setBulkText(event.target.value)}
+            rows={6}
+            placeholder={"2027-01-26, Republic Day\n2027-08-15, Independence Day"}
+            style={{ ...inputStyle, fontFamily: "monospace", resize: "vertical" }}
+          />
+          <div style={{ marginTop: 12 }}>
+            <LeaveButton type="button" icon={Save} onClick={handleBulkAdd} disabled={saving || !bulkText.trim()}>
+              {saving ? "Saving..." : "Add All"}
+            </LeaveButton>
+          </div>
+        </LeaveSection>
+
+        <LeaveSection
           icon={Info}
           title="Holiday Rules"
-          description="How holidays affect employee leave requests."
+          description="How holidays affect leave and timesheets."
         >
           <div style={{ display: "grid", gap: 12 }}>
             {[
               {
-                title: "Weekends",
-                text: "Saturday and Sunday are automatically excluded from working leave days.",
+                title: "Leave",
+                text: "Holidays in an employee's calendar are not counted as leave days.",
               },
               {
-                title: "Public Holidays",
-                text: "Every active date below is excluded when leave days are calculated.",
+                title: "Timesheets",
+                text: "A holiday is paid at standard hours. Hours worked on a holiday are recorded as holiday work (paid at the site's holiday multiplier, 2× by default).",
               },
             ].map((rule) => (
               <div
@@ -299,7 +417,7 @@ export default function HolidayManagementPage() {
       <div style={{ marginTop: 18 }}>
         <LeaveSection
           icon={ListChecks}
-          title="Holiday Calendar"
+          title={`${calendarName} Holidays`}
           description={`${holidays.length} active holiday${holidays.length === 1 ? "" : "s"}.`}
         >
           <LeaveTable headers={["Date", "Holiday", "Action"]} minWidth={620}>

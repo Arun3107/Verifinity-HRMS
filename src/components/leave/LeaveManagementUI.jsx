@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { PageSkeleton } from "../common/LoadingSkeleton";
 import { tableCellStyle } from "./leaveStyles";
+import InfoTip from "../common/InfoTip";
 
 const buttonStyles = {
   primary: {
@@ -218,7 +219,7 @@ export function FormGrid({ children, minWidth = 240 }) {
   );
 }
 
-export function LeaveField({ label, required, fullWidth, children }) {
+export function LeaveField({ label, required, fullWidth, hint, children }) {
   return (
     <div style={fullWidth ? { gridColumn: "1 / -1" } : undefined}>
       <label
@@ -233,13 +234,14 @@ export function LeaveField({ label, required, fullWidth, children }) {
       >
         {label}
         {required ? " *" : ""}
+        <InfoTip text={hint} />
       </label>
       {children}
     </div>
   );
 }
 
-export function LeaveCheckbox({ label, name, checked, onChange, disabled }) {
+export function LeaveCheckbox({ label, name, checked, onChange, disabled, hint }) {
   return (
     <label
       style={{
@@ -288,7 +290,10 @@ export function LeaveCheckbox({ label, name, checked, onChange, disabled }) {
           />
         )}
       </span>
-      {label}
+      <span>
+        {label}
+        <InfoTip text={hint} />
+      </span>
     </label>
   );
 }

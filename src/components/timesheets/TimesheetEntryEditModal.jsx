@@ -5,18 +5,28 @@ import {
   toTimezoneDateTimeInput,
   updateTimesheetEntry,
 } from "../../services/timesheetService";
+import TimesheetAttachments from "./TimesheetAttachments";
+import { DateTimeField } from "../common/TimeField";
 
 export default function TimesheetEntryEditModal({
   entry,
   adminMode = false,
   onClose,
   onSaved,
+  onAttachmentsChanged,
 }) {
+  // Empty days start from the scheduled times as a suggestion; nothing is saved until the employee saves.
   const [actualLoginLocal, setActualLoginLocal] = useState(() =>
-    toTimezoneDateTimeInput(entry.actual_login_at, entry.working_timezone),
+    toTimezoneDateTimeInput(
+      entry.actual_login_at || entry.scheduled_login_at,
+      entry.working_timezone,
+    ) || `${entry.work_date}T09:00`,
   );
   const [actualLogoutLocal, setActualLogoutLocal] = useState(() =>
-    toTimezoneDateTimeInput(entry.actual_logout_at, entry.working_timezone),
+    toTimezoneDateTimeInput(
+      entry.actual_logout_at || entry.scheduled_logout_at,
+      entry.working_timezone,
+    ) || `${entry.work_date}T17:00`,
   );
   const [remarks, setRemarks] = useState(entry.employee_remarks || "");
   const [editReason, setEditReason] = useState(entry.edit_reason || "");
@@ -27,8 +37,13 @@ export default function TimesheetEntryEditModal({
     event.preventDefault();
     setErrorText("");
 
-    if (!actualLoginLocal || !actualLogoutLocal || !editReason.trim()) {
-      setErrorText("Login, logout and edit reason are required.");
+    if (!actualLoginLocal || !actualLogoutLocal) {
+      setErrorText("Start and end times are required.");
+      return;
+    }
+
+    if (adminMode && !editReason.trim()) {
+      setErrorText("A reason is required when changing an employee's hours.");
       return;
     }
 
@@ -82,7 +97,7 @@ export default function TimesheetEntryEditModal({
         >
           <div>
             <div style={{ fontSize: 18, fontWeight: 900, color: "#0f172a" }}>
-              {adminMode ? "Admin Timesheet Correction" : "Edit Timesheet Entry"}
+              {adminMode ? "Admin Timesheet Correction" : "Enter Hours"}
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
               {formatTimesheetDate(entry.work_date)} · {entry.working_timezone}
@@ -127,27 +142,26 @@ export default function TimesheetEntryEditModal({
           }}
         >
           {[
-            ["Actual Login", actualLoginLocal, setActualLoginLocal],
-            ["Actual Logout", actualLogoutLocal, setActualLogoutLocal],
+            ["Start", actualLoginLocal, setActualLoginLocal],
+            ["End", actualLogoutLocal, setActualLogoutLocal],
           ].map(([label, value, setter]) => (
-            <label
+            <div
               key={label}
               style={{ fontSize: 12, fontWeight: 800, color: "#475569" }}
             >
               {label}
-              <input
-                type="datetime-local"
+              <DateTimeField
+                label={label}
                 value={value}
-                onChange={(event) => setter(event.target.value)}
-                required
-                style={fieldStyle}
+                onChange={setter}
+                dateStyle={fieldStyle}
               />
-            </label>
+            </div>
           ))}
         </div>
 
         <label style={labelStyle}>
-          Employee Remarks
+          Remarks (optional)
           <textarea
             value={remarks}
             onChange={(event) => setRemarks(event.target.value)}
@@ -156,17 +170,21 @@ export default function TimesheetEntryEditModal({
           />
         </label>
 
-        <label style={labelStyle}>
-          {adminMode ? "Mandatory Admin Reason" : "Edit Reason"}
-          <textarea
-            value={editReason}
-            onChange={(event) => setEditReason(event.target.value)}
-            rows={2}
-            required
-            placeholder="Explain why the generated entry is being changed"
-            style={{ ...fieldStyle, resize: "vertical" }}
-          />
-        </label>
+        {adminMode && (
+          <label style={labelStyle}>
+            Reason for change (required)
+            <textarea
+              value={editReason}
+              onChange={(event) => setEditReason(event.target.value)}
+              rows={2}
+              required
+              placeholder="Explain why this employee's hours are being changed"
+              style={{ ...fieldStyle, resize: "vertical" }}
+            />
+          </label>
+        )}
+
+        <TimesheetAttachments entry={entry} canChange onChanged={onAttachmentsChanged} />
 
         {errorText && (
           <div
@@ -221,7 +239,7 @@ export default function TimesheetEntryEditModal({
               opacity: saving ? 0.65 : 1,
             }}
           >
-            {saving ? "Saving..." : adminMode ? "Save Correction" : "Save Exception"}
+            {saving ? "Saving..." : adminMode ? "Save Correction" : "Save Hours"}
           </button>
         </div>
       </form>

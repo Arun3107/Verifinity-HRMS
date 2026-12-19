@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { supabase } from "../../services/supabaseClient";
 
-// Local development only: one-click sign-in as the test users from supabase/seed.sql.
-// LoginPage renders this only on the Vite dev server (import.meta.env.DEV) with
-// VITE_ENABLE_DEV_LOGIN=true, so it never appears in a production build.
+// Test environments only: one-click sign-in as the test users from supabase/seed.sql.
+// LoginPage renders this only with VITE_ENABLE_DEV_LOGIN=true (set for local and Vercel
+// Preview, never Production) and never when the app points at the production project.
 const DEV_USERS = ["admin", "hr", "manager", "employee", "payroll"];
-const DEV_PASSWORD = "devpassword"; // matches supabase/seed.sql; local database only
+const DEV_PASSWORD = "devpassword"; // matches supabase/seed.sql; test databases only
 
-export default function DevLogin({ onError }) {
+export default function DevLogin({ onError, label = "Test login" }) {
   const [pendingRole, setPendingRole] = useState(null);
 
   async function signInAs(role) {
@@ -24,7 +24,7 @@ export default function DevLogin({ onError }) {
   return (
     <div style={{ marginTop: 16, padding: 12, border: "1px dashed #c0841a", borderRadius: 8 }}>
       <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>
-        Dev login (local database)
+        {label}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {DEV_USERS.map((role) => (
