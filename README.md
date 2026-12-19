@@ -52,13 +52,13 @@ If a migration fails, nothing is deployed: fix it and re-run the workflow from t
 Test migrations on staging (`npx supabase db push --linked` with the CLI linked to staging)
 before merging: the workflow applies them to production without asking.
 
-One-time setup, in GitHub → Settings → Environments → **production** (create it):
+One-time setup, in GitHub → Settings → Environments → **Production** (Vercel already created it):
 
 | Kind | Name | Value |
 |------|------|-------|
 | Variable | `SUPABASE_PROJECT_REF` | the production project's ref (Supabase → Project Settings → General) |
 | Secret | `SUPABASE_ACCESS_TOKEN` | a Supabase personal access token (supabase.com → Account → Access Tokens) |
-| Secret | `SUPABASE_DB_PASSWORD` | the production database password (Project Settings → Database) |
+| Secret (optional) | `SUPABASE_DB_PASSWORD` | only if linking asks for it: the production database password (Project Settings → Database) |
 | Secret | `VERCEL_DEPLOY_HOOK` | Vercel → Project Settings → Git → Deploy Hooks → create one for branch `main` |
 
 Optionally add **required reviewers** to the environment, so each production deploy waits for approval.

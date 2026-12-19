@@ -25,11 +25,12 @@ permissions:
 jobs:
   migrate-and-deploy:
     runs-on: ubuntu-latest
-    # Secrets live in the "production" environment, so they are only given to this
+    # Secrets live in the "Production" environment, so they are only given to this
     # job on main. Add required reviewers there to approve each production deploy.
-    environment: production
+    environment: Production
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      # Optional: the CLI signs in with the access token; set this only if linking asks for it.
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
       VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
@@ -37,11 +38,11 @@ jobs:
       - name: Check configuration
         run: |
           missing=""
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF VERCEL_DEPLOY_HOOK; do
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF VERCEL_DEPLOY_HOOK; do
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::Missing in the production environment:$missing. Nothing was migrated or deployed."
+            echo "::error::Missing in the Production environment:$missing. Nothing was migrated or deployed."
             exit 1
           fi
 
