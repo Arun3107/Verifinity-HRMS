@@ -28,6 +28,7 @@ import {
 import { inputStyle, tableCellStyle } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
 import SelectField from "../../components/common/SelectField";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -119,6 +120,9 @@ export default function ClientsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [endingAssignment, setEndingAssignment] = useState(null);
+  const [endDate, setEndDate] = useState("");
+  const [endDateError, setEndDateError] = useState("");
 
   const [clientForm, setClientForm] = useState({ name: "", externalClientId: "" });
   const [siteForm, setSiteForm] = useState({ clientId: "", countryCode: "IN", name: "" });
@@ -258,12 +262,27 @@ export default function ClientsPage() {
   }
 
   function handleEndAssignment(assignment) {
-    const endDate = window.prompt(
-      `Last day at this site for ${assignment.employee?.full_name} (YYYY-MM-DD):`,
-      today(),
-    );
-    if (!endDate) return;
-    run(async () => {
+    // Today, or the start date if the assignment hasn't started yet.
+    const start = assignment.effective_from;
+    setEndDate(start && start > today() ? start : today());
+    setEndDateError("");
+    setEndingAssignment(assignment);
+  }
+
+  async function confirmEndAssignment() {
+    const assignment = endingAssignment;
+    if (!endDate) {
+      setEndDateError("Choose the last day at this site.");
+      return;
+    }
+    if (assignment.effective_from && endDate < assignment.effective_from) {
+      setEndDateError(
+        `The last day can't be before the start date (${formatLeaveDate(assignment.effective_from)}).`,
+      );
+      return;
+    }
+    setEndingAssignment(null);
+    await run(async () => {
       await endAssignment(assignment.id, endDate);
       setAssignments(await getAssignments({ siteId: selectedSiteId }));
     }, "Assignment ended.");
@@ -550,6 +569,40 @@ export default function ClientsPage() {
           )}
         </div>
       </div>
+
+      {endingAssignment && (
+        <ConfirmDialog
+          title="End this assignment?"
+          confirmLabel="End assignment"
+          onConfirm={confirmEndAssignment}
+          onCancel={() => setEndingAssignment(null)}
+        >
+          <div>
+            {endingAssignment.employee?.full_name} has worked at this site since{" "}
+            {formatLeaveDate(endingAssignment.effective_from)}. From the day after the last
+            day, their timesheets stop following this site's holidays and policy.
+          </div>
+          <label style={{ display: "block", marginTop: 12, fontWeight: 700, color: "#0f172a" }}>
+            Last day at this site
+            <input
+              type="date"
+              aria-label="Last day at this site"
+              style={{ ...inputStyle, marginTop: 6, borderColor: endDateError ? "#dc2626" : undefined }}
+              value={endDate}
+              min={endingAssignment.effective_from || undefined}
+              onChange={(event) => {
+                setEndDate(event.target.value);
+                if (endDateError) setEndDateError("");
+              }}
+            />
+          </label>
+          {endDateError && (
+            <div role="alert" style={{ marginTop: 6, color: "#b91c1c", fontWeight: 700 }}>
+              {endDateError}
+            </div>
+          )}
+        </ConfirmDialog>
+      )}
     </LeavePage>
   );
 }
