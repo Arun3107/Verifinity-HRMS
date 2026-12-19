@@ -41,6 +41,8 @@ import { formatLeaveDate, formatLeaveDays } from "../../utils/leaveUtils";
 import { useAuth } from "../../hooks/useAuth";
 import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
 import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
+import LeaveSplitPreview from "../../components/leave/LeaveSplitPreview";
+import { useLeavePreview } from "../../hooks/useLeavePreview";
 
 const initialAdminLeaveForm = {
   employee_id: "",
@@ -135,6 +137,27 @@ export default function ManagerLeavePage() {
       active = false;
     };
   }, [role]);
+
+  const selectedAdminEmployee = employees.find(
+    (employee) => employee.id === adminLeaveForm.employee_id,
+  );
+
+  // How the on-behalf request would be booked (paid vs Leave Without Pay), shown before submitting.
+  const adminLeavePreview = useLeavePreview({
+    enabled:
+      role === "admin" &&
+      Boolean(adminLeaveForm.employee_id) &&
+      Boolean(
+        leaveTypes.find((type) => type.id === adminLeaveForm.leave_type_id)
+          ?.deducts_balance,
+      ),
+    employeeId: adminLeaveForm.employee_id,
+    leaveTypeId: adminLeaveForm.leave_type_id,
+    startDate: adminLeaveForm.start_date,
+    endDate: adminLeaveForm.end_date,
+    isHalfDay: adminLeaveForm.is_half_day,
+    halfDayDate: adminLeaveForm.start_date,
+  });
 
   function handleAdminLeaveChange(event) {
     const { name, value, type, checked } = event.target;
@@ -429,6 +452,15 @@ export default function ManagerLeavePage() {
                 />
               </LeaveField>
             </FormGrid>
+
+            <LeaveSplitPreview
+              preview={adminLeavePreview}
+              subject={
+                selectedAdminEmployee?.full_name
+                  ? `${selectedAdminEmployee.full_name}'s`
+                  : "The employee's"
+              }
+            />
 
             <div style={{ marginTop: 16 }}>
               <LeaveButton

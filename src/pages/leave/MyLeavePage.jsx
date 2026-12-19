@@ -22,12 +22,13 @@ import {
   getMyLeaveRequests,
   LEAVE_PROOF_ACCEPT,
   splitMessage,
-  previewLeaveRequest,
   updateLeaveRequest,
   uploadLeaveProof,
 } from "../../services/leaveService";
 import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
 import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
+import LeaveSplitPreview from "../../components/leave/LeaveSplitPreview";
+import { useLeavePreview } from "../../hooks/useLeavePreview";
 import {
   formatLeaveDate,
   formatLeaveDays,
@@ -309,7 +310,6 @@ export default function MyLeavePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [leavePreview, setLeavePreview] = useState(null);
   const [proofFile, setProofFile] = useState(null);
   const [proofInputKey, setProofInputKey] = useState(0);
 
@@ -409,49 +409,15 @@ export default function MyLeavePage() {
     [leaveTypes, form.leave_type_id],
   );
 
-  // Ask the server how a new paid-leave request would be booked (paid vs Leave Without Pay).
-  const previewKey =
-    !editingRequestId &&
-    selectedLeaveType?.deducts_balance &&
-    form.start_date &&
-    form.end_date &&
-    form.end_date >= form.start_date
-      ? [
-          form.leave_type_id,
-          form.start_date,
-          form.end_date,
-          form.is_half_day,
-          form.half_day_date,
-        ].join("|")
-      : "";
-
-  useEffect(() => {
-    if (!previewKey) return undefined;
-    let active = true;
-    const [leaveTypeId, startDate, endDate, isHalfDay, halfDayDate] =
-      previewKey.split("|");
-    const timer = setTimeout(() => {
-      previewLeaveRequest({
-        leave_type_id: leaveTypeId,
-        start_date: startDate,
-        end_date: endDate,
-        is_half_day: isHalfDay === "true",
-        half_day_date: isHalfDay === "true" ? halfDayDate || startDate : null,
-      })
-        .then((result) => {
-          if (active) setLeavePreview(result);
-        })
-        .catch(() => {
-          if (active) setLeavePreview(null);
-        });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [previewKey]);
-
-  const shownPreview = previewKey ? leavePreview : null;
+  // How a new paid-leave request would be booked (paid vs Leave Without Pay).
+  const shownPreview = useLeavePreview({
+    enabled: !editingRequestId && Boolean(selectedLeaveType?.deducts_balance),
+    leaveTypeId: form.leave_type_id,
+    startDate: form.start_date,
+    endDate: form.end_date,
+    isHalfDay: form.is_half_day,
+    halfDayDate: form.half_day_date,
+  });
 
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
@@ -995,35 +961,7 @@ export default function MyLeavePage() {
             >
               Leave days after excluding weekends and holidays:{" "}
               <strong style={{ color: "#0f172a" }}>{calculatedDays}</strong>
-              {!editingRequestId && shownPreview?.uses_balance && (
-                <div style={{ marginTop: 6, fontSize: 13 }}>
-                  {Number(shownPreview.lwp_days) > 0 ? (
-                    <span style={{ color: "#9a3412", fontWeight: 750 }}>
-                      {Number(shownPreview.paid_days) > 0
-                        ? `${Number(shownPreview.paid_days)} day(s) will be paid leave and ${Number(shownPreview.lwp_days)} day(s) will be booked as Leave Without Pay`
-                        : `All ${Number(shownPreview.lwp_days)} day(s) will be booked as Leave Without Pay`}
-                      , because paid leave can only go down to −
-                      {Number(shownPreview.max_negative_balance)} days.
-                    </span>
-                  ) : (
-                    Number(shownPreview.available_balance) -
-                      Number(shownPreview.reserved_days) -
-                      Number(shownPreview.paid_days) <
-                      0 && (
-                      <span style={{ color: "#9a3412", fontWeight: 750 }}>
-                        Your paid leave balance will go to{" "}
-                        {(
-                          Number(shownPreview.available_balance) -
-                          Number(shownPreview.reserved_days) -
-                          Number(shownPreview.paid_days)
-                        ).toFixed(1)}{" "}
-                        days (it can go down to −
-                        {Number(shownPreview.max_negative_balance)}).
-                      </span>
-                    )
-                  )}
-                </div>
-              )}
+              {!editingRequestId && <LeaveSplitPreview preview={shownPreview} />}
             </div>
 
             {!editingRequestId && (
