@@ -7,7 +7,7 @@ import {
   LeaveSection,
   LoadingText,
 } from "../../components/leave/LeaveManagementUI";
-import { getLeaveCalendar } from "../../services/leaveService";
+import { getHolidayCalendar, getLeaveCalendar } from "../../services/leaveService";
 
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -29,6 +29,28 @@ export default function LeaveCalendarPage() {
   const [clientFilter, setClientFilter] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
   const [showPending, setShowPending] = useState(true);
+  // Holidays, keyed by client site ("" = company-wide), to leave them blank like weekends.
+  const [holidaysBySite, setHolidaysBySite] = useState(new Map());
+
+  useEffect(() => {
+    let active = true;
+    getHolidayCalendar()
+      .then((data) => {
+        if (!active) return;
+        const map = new Map();
+        data.forEach((holiday) => {
+          const site = holiday.client_site_id || "";
+          if (!map.has(site)) map.set(site, new Set());
+          map.get(site).add(holiday.holiday_date);
+        });
+        setHolidaysBySite(map);
+      })
+      // Without holidays the calendar still works; holidays just show as leave.
+      .catch((error) => console.error(error));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const days = useMemo(() => {
     const result = [];
@@ -96,11 +118,15 @@ export default function LeaveCalendarPage() {
           : "No client",
         byDay: {},
       };
+      // Same holidays the leave day count uses: the employee's site calendar,
+      // or the company-wide one when they have no site.
+      const holidays = holidaysBySite.get(row.client_site_id || "");
       days.forEach((day) => {
         const key = dateKey(day);
-        // Weekends inside a leave range are not leave days, so leave them blank.
+        // Weekends and holidays inside a leave range are not leave days, so leave them blank.
         const weekend = day.getDay() === 0 || day.getDay() === 6;
-        if (!weekend && key >= row.start_date && key <= row.end_date) {
+        const holiday = holidays?.has(key);
+        if (!weekend && !holiday && key >= row.start_date && key <= row.end_date) {
           person.byDay[key] = {
             type: row.leave_type_name,
             isPaid: row.leave_type_is_paid,
@@ -112,7 +138,7 @@ export default function LeaveCalendarPage() {
       map.set(row.employee_id, person);
     });
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [visibleRows, days]);
+  }, [visibleRows, days, holidaysBySite]);
 
   const todayKey = dateKey(new Date());
   const outToday = people.filter((person) => person.byDay[todayKey] && !person.byDay[todayKey].pending);

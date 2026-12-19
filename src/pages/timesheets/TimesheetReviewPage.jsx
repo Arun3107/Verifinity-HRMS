@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
@@ -334,6 +335,9 @@ export default function TimesheetReviewPage() {
   const [loading, setLoading] = useState(true);
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
+  const [rejectingEntry, setRejectingEntry] = useState(null);
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejectError, setRejectError] = useState("");
 
   const mondayOptions = useMemo(() => {
     const currentMonday = getWeekStartKey();
@@ -458,13 +462,24 @@ export default function TimesheetReviewPage() {
     [filteredWeeks],
   );
 
-  async function handleOvertime(entry, decision) {
-    let note = "";
-    if (decision === "reject") {
-      note = window.prompt("Why is this overtime rejected? The employee will see this note.") || "";
-      if (!note.trim()) return;
-    }
+  function openRejectOvertime(entry) {
+    setRejectNote("");
+    setRejectError("");
+    setRejectingEntry(entry);
+  }
 
+  async function confirmRejectOvertime() {
+    const note = rejectNote.trim();
+    if (!note) {
+      setRejectError("Add a note so the employee knows why the overtime is rejected.");
+      return;
+    }
+    const entry = rejectingEntry;
+    setRejectingEntry(null);
+    await handleOvertime(entry, "reject", note);
+  }
+
+  async function handleOvertime(entry, decision, note = "") {
     setActionId(`ot:${entry.id}`);
     setErrorText("");
     setSuccessText("");
@@ -1029,7 +1044,7 @@ export default function TimesheetReviewPage() {
                                             <button
                                               type="button"
                                               disabled={actionId === `ot:${entry.id}`}
-                                              onClick={() => handleOvertime(entry, "reject")}
+                                              onClick={() => openRejectOvertime(entry)}
                                               style={{ ...otButtonStyle, color: "#991b1b", borderColor: "#fecaca" }}
                                             >
                                               Reject
@@ -1315,6 +1330,44 @@ export default function TimesheetReviewPage() {
         </section>
       )}
 
+      {rejectingEntry && (
+        <ConfirmDialog
+          title="Reject overtime?"
+          confirmLabel="Reject overtime"
+          onConfirm={confirmRejectOvertime}
+          onCancel={() => setRejectingEntry(null)}
+        >
+          <div>
+            {formatTimesheetDate(rejectingEntry.work_date)}: the extra hours won't count
+            toward pay or billing. The employee will see your note.
+          </div>
+          <textarea
+            aria-label="Reason for rejecting the overtime"
+            placeholder="Why is this overtime rejected?"
+            value={rejectNote}
+            onChange={(event) => {
+              setRejectNote(event.target.value);
+              if (rejectError) setRejectError("");
+            }}
+            rows={3}
+            style={{
+              width: "100%",
+              marginTop: 12,
+              padding: "9px 11px",
+              border: `1px solid ${rejectError ? "#dc2626" : "#cbd5e1"}`,
+              borderRadius: 10,
+              font: "inherit",
+              boxSizing: "border-box",
+              resize: "vertical",
+            }}
+          />
+          {rejectError && (
+            <div role="alert" style={{ marginTop: 6, color: "#b91c1c", fontWeight: 700 }}>
+              {rejectError}
+            </div>
+          )}
+        </ConfirmDialog>
+      )}
       {auditEntry && (
         <AuditModal entry={auditEntry} onClose={() => setAuditEntry(null)} />
       )}
