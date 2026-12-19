@@ -85,7 +85,7 @@ where employee_id = '00000000-0000-0000-0000-0000000000b4' and work_date = '2026
 with expected(emp, work_date, status, worked, paid, billable, overtime, holiday_work, leave, is_holiday) as (values
   ('employee', date '2026-12-07', 'modified',        10.00, 8.00, 8.00, 2.00, 0.00, 0.00, false),
   ('employee', date '2026-12-08', 'worked',           8.00, 8.00, 8.00, 0.00, 0.00, 0.00, false), -- company holiday ignored: assigned to a site
-  ('employee', date '2026-12-09', 'worked_non_scheduled', 4.00, 8.00, 4.00, 0.00, 4.00, 0.00, true), -- India holiday worked
+  ('employee', date '2026-12-09', 'worked_non_scheduled', 4.00, 8.00, 0.00, 0.00, 4.00, 0.00, true), -- India holiday worked: billable only once the overtime is approved (Phase 2)
   ('employee', date '2026-12-10', 'worked',           8.00, 8.00, 8.00, 0.00, 0.00, 0.00, false), -- PH holiday does not apply to India
   ('employee', date '2026-12-11', 'approved_leave',   0.00, 8.00, 8.00, 0.00, 0.00, 8.00, false), -- client-approved leave
   ('employee', date '2026-12-12', 'approved_leave',   0.00, 8.00, 0.00, 0.00, 0.00, 8.00, false), -- leave on non-working day: paid, not billable

@@ -170,6 +170,9 @@ async function loadTimesheetWeek(employeeId, weekStart) {
       billable_hours,
       overtime_hours,
       holiday_work_hours,
+      overtime_status,
+      overtime_decision_note,
+      overtime_decided_at,
       leave_hours,
       is_holiday,
       client_site_id,
@@ -386,6 +389,9 @@ export async function getTimesheetReviewWeeks({
       billable_hours,
       overtime_hours,
       holiday_work_hours,
+      overtime_status,
+      overtime_decision_note,
+      overtime_decided_at,
       leave_hours,
       is_holiday,
       client_site_id,
@@ -677,3 +683,21 @@ export async function getMonthTotals(employeeId, monthKey) {
       .length,
   };
 }
+
+// Admin/HR approve or reject a day's overtime / holiday work. A note is required to reject.
+export async function decideOvertime(entryId, decision, note = "") {
+  const { data, error } = await supabase.rpc("decide_timesheet_overtime", {
+    p_entry_id: entryId,
+    p_decision: decision,
+    p_note: note,
+  });
+
+  if (error) throw error;
+  return data;
+}
+
+export const OVERTIME_STATUS_LABELS = {
+  pending: "OT pending",
+  approved: "OT approved",
+  rejected: "OT rejected",
+};

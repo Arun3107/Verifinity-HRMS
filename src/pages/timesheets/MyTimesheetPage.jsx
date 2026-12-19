@@ -15,6 +15,7 @@ import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import { describeScheduleDays } from "../../utils/scheduleFormat";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
 import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
+import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -940,6 +941,9 @@ export default function MyTimesheetPage() {
                         {!Number(entry.overtime_hours || 0) &&
                           !Number(entry.holiday_work_hours || 0) &&
                           "-"}
+                        <div>
+                          <OvertimeStatusTag entry={entry} />
+                        </div>
                       </td>
                       <td style={tableCellStyle}>
                         <StatusBadge

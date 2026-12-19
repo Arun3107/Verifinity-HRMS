@@ -4,6 +4,7 @@ import {
   Users,
   Clock,
   CalendarDays,
+  CalendarRange,
   Building2,
   Briefcase,
   BarChart3,
@@ -45,6 +46,12 @@ const employeeLinks = [
     icon: ShieldCheck,
     roles: ["manager"],
   },
+  {
+    label: "Leave Calendar",
+    path: "/leave-calendar",
+    icon: CalendarRange,
+    roles: ["manager"],
+  },
 ];
 
 const adminLinks = [
@@ -82,6 +89,12 @@ const adminLinks = [
     label: "Leave Approvals",
     path: "/manager-leave",
     icon: ShieldCheck,
+    roles: ["admin", "hr"],
+  },
+  {
+    label: "Leave Calendar",
+    path: "/leave-calendar",
+    icon: CalendarRange,
     roles: ["admin", "hr"],
   },
   {
