@@ -702,7 +702,9 @@ export async function uploadLeaveProof(request, file) {
 
   const { error: uploadError } = await supabase.storage
     .from(LEAVE_PROOF_BUCKET)
-    .upload(filePath, file, { contentType: mimeType, upsert: false });
+    // Re-wrap so the upload carries our MIME type: browsers often leave .eml/.msg untyped,
+    // and supabase-js sends a File's own type (application/octet-stream), which the bucket rejects.
+    .upload(filePath, new Blob([file], { type: mimeType }), { contentType: mimeType, upsert: false });
   if (uploadError) throw uploadError;
 
   const { data: replacedPath, error } = await supabase.rpc("set_leave_attachment", {

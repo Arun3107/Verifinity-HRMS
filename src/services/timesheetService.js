@@ -580,7 +580,9 @@ export async function uploadEntryAttachment(entry, file) {
 
   const { error: uploadError } = await supabase.storage
     .from(ATTACHMENT_BUCKET)
-    .upload(filePath, file, { contentType: mimeType, upsert: false });
+    // Re-wrap so the upload carries our MIME type: browsers often leave .eml/.msg untyped,
+    // and supabase-js sends a File's own type (application/octet-stream), which the bucket rejects.
+    .upload(filePath, new Blob([file], { type: mimeType }), { contentType: mimeType, upsert: false });
 
   if (uploadError) throw uploadError;
 
