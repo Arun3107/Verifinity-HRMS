@@ -29,7 +29,7 @@ export async function getClientsWithSites() {
         policies:client_site_policies (
           id, effective_from, standard_daily_hours, standard_weekly_hours,
           daily_overtime_after_hours, overtime_multiplier, holiday_work_multiplier,
-          overtime_requires_client_approval, client_approved_leave_billable_hours, notes
+          overtime_requires_client_approval, client_approved_leave_billable_hours, break_hours, notes
         )
       )
     `,
@@ -139,6 +139,7 @@ export async function saveSitePolicy(siteId, policy) {
         holiday_work_multiplier: Number(policy.holiday_work_multiplier),
         overtime_requires_client_approval: Boolean(policy.overtime_requires_client_approval),
         client_approved_leave_billable_hours: Number(policy.client_approved_leave_billable_hours),
+        break_hours: Number(policy.break_hours),
         notes: policy.notes?.trim() || null,
         updated_at: new Date().toISOString(),
       },

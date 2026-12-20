@@ -41,6 +41,7 @@ const DEFAULT_POLICY = {
   holiday_work_multiplier: 2,
   overtime_requires_client_approval: true,
   client_approved_leave_billable_hours: 8,
+  break_hours: 1,
   notes: "",
 };
 
@@ -60,6 +61,11 @@ const POLICY_FIELDS = [
     "daily_overtime_after_hours",
     "Overtime after (h / day)",
     "On a working day, hours beyond this count as overtime instead of regular paid and billable hours. All hours on a day off count as overtime.",
+  ],
+  [
+    "break_hours",
+    "Break (h / day)",
+    "Taken off billable hours on each working day with hours, e.g. 9:00–17:00 = 8 h worked and paid, 7 h billable with a 1 h break. Paid hours are not reduced.",
   ],
   [
     "overtime_multiplier",
