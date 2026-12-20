@@ -304,7 +304,7 @@ export default function EmployeeDetailsForm({ employee, departments, managers, c
       <div
         className="details-save-bar"
         style={{
-          position: "sticky",
+          position: dirty ? "sticky" : "static",
           bottom: 0,
           zIndex: 5,
           display: "flex",
@@ -315,7 +315,7 @@ export default function EmployeeDetailsForm({ employee, departments, managers, c
           margin: "20px -4px 0",
           padding: "12px 4px",
           borderTop: "1px solid #eef2f7",
-          background: "rgba(255, 255, 255, 0.96)",
+          background: "#ffffff",
         }}
       >
         <span style={{ flex: "1 1 200px", color: dirty ? "#9a3412" : "#64748b", fontSize: 12, fontWeight: 700 }}>
