@@ -590,7 +590,9 @@ export default function ClientsPage() {
         const until = clash.effective_to ? `to ${formatLeaveDate(clash.effective_to)}` : "with no end date";
         throw new Error(
           `${name} is already assigned to ${where} from ${formatLeaveDate(clash.effective_from)} ${until}. ` +
-            "End that assignment first (End, in People at that site), or choose dates that don't overlap it.",
+            (clash.client_site_id === selectedSiteId
+              ? "End it in the list below first, or choose dates that don't overlap it."
+              : "End it on that site first, or choose dates that don't overlap it."),
         );
       }
       await createAssignment({ ...assignmentForm, siteId: selectedSiteId });
