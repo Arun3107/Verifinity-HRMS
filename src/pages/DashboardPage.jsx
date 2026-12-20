@@ -27,6 +27,7 @@ import {
   getMyLeaveRequests,
   getPendingLeaveApprovals,
 } from "../services/leaveService";
+import PageMessage from "../components/common/PageMessage";
 
 const adminRoles = ["admin", "hr"];
 
@@ -698,25 +699,7 @@ export default function DashboardPage({ dashboardType = "employee" }) {
         </div>
       </section>
 
-      {errorText && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-            padding: 13,
-            marginBottom: 16,
-            border: "1px solid #fecaca",
-            borderRadius: 13,
-            background: "#fef2f2",
-            color: "#991b1b",
-            fontWeight: 750,
-          }}
-        >
-          <AlertTriangle size={18} />
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       <div
         style={{

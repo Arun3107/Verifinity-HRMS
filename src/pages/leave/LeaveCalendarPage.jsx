@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
 import {
-  LeaveAlert,
   LeavePage,
   LeaveSection,
   LoadingText,
 } from "../../components/leave/LeaveManagementUI";
 import { getHolidayCalendar, getLeaveCalendar } from "../../services/leaveService";
+import PageMessage from "../../components/common/PageMessage";
 
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -235,7 +235,7 @@ export default function LeaveCalendarPage() {
           </label>
         </div>
 
-        {errorText && <LeaveAlert type="error">{errorText}</LeaveAlert>}
+        <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
         {loading ? (
           <LoadingText />

@@ -24,7 +24,6 @@ import { getEmployees } from "../../services/employeeService";
 import {
   EmptyTableRow,
   FormGrid,
-  LeaveAlert,
   LeaveButton,
   LeaveCheckbox,
   LeaveField,
@@ -43,6 +42,7 @@ import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
 import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
 import LeaveSplitPreview from "../../components/leave/LeaveSplitPreview";
 import { useLeavePreview } from "../../hooks/useLeavePreview";
+import PageMessage from "../../components/common/PageMessage";
 
 const initialAdminLeaveForm = {
   employee_id: "",
@@ -356,8 +356,8 @@ export default function ManagerLeavePage() {
         </div>
       }
     >
-      {error && <LeaveAlert type="error">{error}</LeaveAlert>}
-      {success && <LeaveAlert type="success">{success}</LeaveAlert>}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       {role === "admin" && (
         <LeaveSection

@@ -39,6 +39,7 @@ import {
   unassignedBillableNote,
   weekMonthKey,
 } from "../../services/timesheetService";
+import PageMessage from "../../components/common/PageMessage";
 
 const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
 const NON_EDITABLE_DAY_STATUSES = ["not_joined", "after_last_working_date"];
@@ -912,37 +913,9 @@ export default function MyTimesheetPage() {
         </div>
       )}
 
-      {successText && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: 12,
-            borderRadius: 12,
-            background: "#f0fdf4",
-            color: "#166534",
-            fontSize: 12,
-            fontWeight: 750,
-          }}
-        >
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
-      {errorText && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: 12,
-            borderRadius: 12,
-            background: "#fef2f2",
-            color: "#b91c1c",
-            fontSize: 12,
-            fontWeight: 750,
-          }}
-        >
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       <section
         style={{

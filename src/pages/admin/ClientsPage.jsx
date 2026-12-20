@@ -16,7 +16,6 @@ import {
 import {
   EmptyTableRow,
   FormGrid,
-  LeaveAlert,
   LeaveButton,
   LeaveCheckbox,
   LeaveField,
@@ -29,6 +28,7 @@ import { inputStyle, tableCellStyle } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
 import SelectField from "../../components/common/SelectField";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import PageMessage from "../../components/common/PageMessage";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -574,6 +574,25 @@ export default function ClientsPage() {
       return;
     }
     run(async () => {
+      // The database refuses overlapping assignments with a terse message; explain it here
+      // instead, naming the site and dates that clash.
+      const newFrom = assignmentForm.effectiveFrom;
+      const newTo = assignmentForm.effectiveTo || "9999-12-31";
+      const clash = (await getAssignments({ employeeId: assignmentForm.employeeId })).find(
+        (existing) => existing.effective_from <= newTo && (existing.effective_to || "9999-12-31") >= newFrom,
+      );
+      if (clash) {
+        const name = clash.employee?.full_name || "This employee";
+        const where =
+          clash.client_site_id === selectedSiteId
+            ? "this site"
+            : `${clash.site?.client?.name || "another client"} – ${clash.site?.name || "another site"}`;
+        const until = clash.effective_to ? `to ${formatLeaveDate(clash.effective_to)}` : "with no end date";
+        throw new Error(
+          `${name} is already assigned to ${where} from ${formatLeaveDate(clash.effective_from)} ${until}. ` +
+            "End that assignment first (End, in People at that site), or choose dates that don't overlap it.",
+        );
+      }
       await createAssignment({ ...assignmentForm, siteId: selectedSiteId });
       setAssignmentForm((current) => ({ ...current, employeeId: "", effectiveTo: "" }));
       setAssignments(await getAssignments({ siteId: selectedSiteId }));
@@ -617,8 +636,8 @@ export default function ClientsPage() {
       title="Clients & Sites"
       description="Clients, their locations, attendance policy and who works where. Holidays are set per site on the Holiday Management page."
     >
-      {error && <LeaveAlert type="error">{error}</LeaveAlert>}
-      {success && <LeaveAlert type="success">{success}</LeaveAlert>}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       <div
         style={{

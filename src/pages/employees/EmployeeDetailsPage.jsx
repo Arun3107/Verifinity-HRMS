@@ -49,6 +49,7 @@ import {
   getCurrentLeaveYear,
 } from "../../utils/leaveUtils";
 import { useAuth } from "../../hooks/useAuth";
+import PageMessage from "../../components/common/PageMessage";
 
 function DetailCard({ title, children }) {
   return (
@@ -938,37 +939,9 @@ export default function EmployeeDetailsPage() {
         })}
       </div>
 
-      {successText && (
-        <div
-          style={{
-            background: "#ecfdf5",
-            color: "#166534",
-            border: "1px solid #bbf7d0",
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 18,
-            fontWeight: 700,
-          }}
-        >
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
-      {errorText && (
-        <div
-          style={{
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 18,
-            fontWeight: 700,
-          }}
-        >
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       {activeTab === "profile" && (
         <div

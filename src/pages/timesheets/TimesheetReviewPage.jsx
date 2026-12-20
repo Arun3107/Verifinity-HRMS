@@ -44,6 +44,7 @@ import {
   unassignedBillableNote,
   updateEmployeeTimesheetLifecycle,
 } from "../../services/timesheetService";
+import PageMessage from "../../components/common/PageMessage";
 
 const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
 const sumHours = (entries, field) =>
@@ -633,8 +634,8 @@ export default function TimesheetReviewPage() {
         ))}
       </div>
 
-      {errorText && <Message tone="error">{errorText}</Message>}
-      {successText && <Message tone="success">{successText}</Message>}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
       {activeTab === "weeks" && (
         <>
@@ -1404,31 +1405,6 @@ export default function TimesheetReviewPage() {
         />
       )}
     </LeavePage>
-  );
-}
-
-function Message({ tone, children }) {
-  const success = tone === "success";
-  const Icon = success ? CheckCircle2 : AlertTriangle;
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 9,
-        marginTop: 12,
-        padding: "11px 13px",
-        border: `1px solid ${success ? "#a7f3d0" : "#fecaca"}`,
-        borderRadius: 12,
-        background: success ? "#ecfdf5" : "#fef2f2",
-        color: success ? "#166534" : "#b91c1c",
-        fontSize: 12,
-        fontWeight: 750,
-      }}
-    >
-      <Icon size={17} />
-      {children}
-    </div>
   );
 }
 

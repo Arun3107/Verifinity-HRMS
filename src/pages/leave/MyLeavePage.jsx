@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStackTableLabels } from "../../hooks/useStackTableLabels";
 import {
-  AlertCircle,
   BadgeCheck,
   CalendarDays,
-  CheckCircle2,
   Clock,
   History,
   Pencil,
@@ -37,6 +35,7 @@ import {
   getLocalDateKey,
   parseDateOnly,
 } from "../../utils/leaveUtils";
+import PageMessage from "../../components/common/PageMessage";
 
 // Paid leave may go this far below zero (leave_settings.max_negative_balance; the server
 // enforces it and splits new requests past it into Leave Without Pay).
@@ -780,45 +779,9 @@ export default function MyLeavePage() {
         </div>
       ) : null}
 
-      {error && (
-        <div
-          style={{
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
 
-      {success && (
-        <div
-          style={{
-            background: "#ecfdf5",
-            color: "#166534",
-            border: "1px solid #bbf7d0",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <CheckCircle2 size={18} />
-          {success}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       <div
         style={{
