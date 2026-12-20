@@ -348,6 +348,12 @@ export default function MyTimesheetPage() {
   }, [week]);
 
   const isEditable = EDITABLE_WEEK_STATUSES.includes(week?.status || "draft");
+  // After submitting, the employee can still attach the client's approval to a day whose
+  // overtime is pending or rejected (adding proof to a rejected day sends it back to review).
+  const canAddOvertimeProof = (entry) =>
+    isEditable ||
+    (["submitted", "approved"].includes(week?.status) &&
+      ["pending", "rejected"].includes(entry?.overtime_status));
   // The database accepts a submission only after the week's last scheduled working day.
   const workingDaysAhead = (week?.entries || []).some(
     (entry) => entry.day_status === "upcoming" && entry.scheduled_login_at,
@@ -996,6 +1002,28 @@ export default function MyTimesheetPage() {
                         <div>
                           <OvertimeStatusTag entry={entry} />
                         </div>
+                        {!isEditable && canAddOvertimeProof(entry) && (
+                          <button
+                            type="button"
+                            onClick={() => setAttachmentsEntry(entry)}
+                            title="Attach the client's approval for this overtime"
+                            style={{
+                              marginTop: 4,
+                              padding: "2px 8px",
+                              border: "1px solid #fed7aa",
+                              borderRadius: 999,
+                              background: "#ffffff",
+                              color: "#9a3412",
+                              fontSize: 10,
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {entry.overtime_status === "rejected"
+                              ? "Add proof & resubmit"
+                              : "Add proof"}
+                          </button>
+                        )}
                       </td>
                       <td style={tableCellStyle}>
                         <StatusBadge
@@ -1280,7 +1308,7 @@ export default function MyTimesheetPage() {
       {attachmentsEntry && (
         <TimesheetAttachmentsModal
           entry={attachmentsEntry}
-          canChange={isEditable}
+          canChange={canAddOvertimeProof(attachmentsEntry)}
           onClose={() => setAttachmentsEntry(null)}
           onChanged={refreshWeekQuietly}
         />
