@@ -383,7 +383,7 @@ export default function ClientsPage() {
         </LeaveSection>
       </div>
 
-      <div
+      <div className="two-pane"
         style={{
           display: "grid",
           gridTemplateColumns: "minmax(240px, 320px) minmax(0, 1fr)",

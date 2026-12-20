@@ -426,7 +426,7 @@ export default function ScheduleEditor({
           const overnight = minutesOf(day.logout_time) <= minutesOf(day.login_time);
 
           return (
-            <div
+            <div className="schedule-day-row"
               key={day.iso_weekday}
               style={{
                 display: "grid",

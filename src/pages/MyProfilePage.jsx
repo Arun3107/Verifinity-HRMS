@@ -1442,7 +1442,7 @@ export default function MyProfilePage() {
       </SectionCard>
 
       {showSubmitButton && (
-        <div
+        <div className="profile-submit-bar"
           style={{
             position: "sticky",
             bottom: 18,

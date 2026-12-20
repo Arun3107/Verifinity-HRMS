@@ -638,7 +638,7 @@ export default function TimesheetReviewPage() {
 
       {activeTab === "weeks" && (
         <>
-          <div
+          <div className="stat-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
@@ -894,7 +894,7 @@ export default function TimesheetReviewPage() {
                     key={week.id}
                     style={{ borderBottom: "1px solid #e2e8f0" }}
                   >
-                    <button
+                    <button className="review-week-row"
                       type="button"
                       onClick={() =>
                         setExpandedWeekId(expanded ? "" : week.id)
