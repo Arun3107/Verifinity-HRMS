@@ -248,7 +248,7 @@ export default function LeaveCalendarPage() {
             <table style={{ borderCollapse: "collapse", fontSize: 11, minWidth: "100%" }}>
               <thead>
                 <tr>
-                  <th style={{ ...headCellStyle, textAlign: "left", minWidth: 180, position: "sticky", left: 0, zIndex: 1 }}>
+                  <th className="calendar-name" style={{ ...headCellStyle, textAlign: "left", minWidth: 180, position: "sticky", left: 0, zIndex: 1 }}>
                     Employee
                   </th>
                   {days.map((day) => {
@@ -273,7 +273,7 @@ export default function LeaveCalendarPage() {
               <tbody>
                 {people.map((person) => (
                   <tr key={person.id}>
-                    <td
+                    <td className="calendar-name"
                       style={{
                         padding: "7px 10px",
                         borderTop: "1px solid #e2e8f0",

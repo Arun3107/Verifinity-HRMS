@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStackTableLabels } from "../../hooks/useStackTableLabels";
 import {
   AlertCircle,
   BadgeCheck,
@@ -298,8 +299,12 @@ function calculateLeaveDays(
   return count;
 }
 
+const HISTORY_HEADERS = ["Type", "Dates", "Days", "Status", "Reason", "Action"];
+
 export default function MyLeavePage() {
   const [leaveTypes, setLeaveTypes] = useState([]);
+  const historyTableRef = useRef(null);
+  useStackTableLabels(historyTableRef, HISTORY_HEADERS);
   const [holidays, setHolidays] = useState([]);
   const [balances, setBalances] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -1049,7 +1054,7 @@ export default function MyLeavePage() {
           title="Leave History"
           description="Review previous requests and manage requests awaiting approval."
         >
-          <div
+          <div ref={historyTableRef} className="stack-table"
             style={{
               width: "100%",
               maxWidth: "100%",
@@ -1078,14 +1083,7 @@ export default function MyLeavePage() {
               </colgroup>
               <thead style={{ background: "#f8fafc" }}>
                 <tr>
-                  {[
-                    "Type",
-                    "Dates",
-                    "Days",
-                    "Status",
-                    "Reason",
-                    "Action",
-                  ].map((heading) => (
+                  {HISTORY_HEADERS.map((heading) => (
                     <th key={heading} style={tableHeaderStyle}>
                       {heading}
                     </th>

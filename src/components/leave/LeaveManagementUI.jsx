@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useStackTableLabels } from "../../hooks/useStackTableLabels";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { PageSkeleton } from "../common/LoadingSkeleton";
 import { tableCellStyle } from "./leaveStyles";
@@ -325,8 +327,14 @@ export function LeaveButton({ variant = "primary", icon: Icon, disabled, childre
 }
 
 export function LeaveTable({ headers, children, columnWidths = [] }) {
+  const wrapperRef = useRef(null);
+  // On phones the table stacks into one card per row (see .stack-table in index.css).
+  useStackTableLabels(wrapperRef, headers);
+
   return (
     <div
+      ref={wrapperRef}
+      className="stack-table"
       style={{
         width: "100%",
         maxWidth: "100%",

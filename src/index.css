@@ -502,3 +502,73 @@ code {
     font-size: 16px !important;
   }
 }
+
+/* Tables that stack into one card per row on phones (LeaveTable, and tables given the class). */
+@media (max-width: 860px) {
+  .stack-table table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: auto !important;
+    max-width: 100%;
+  }
+
+  .stack-table colgroup,
+  .stack-table thead {
+    display: none;
+  }
+
+  .stack-table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .stack-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .stack-table td {
+    padding: 5px 0 !important;
+    border: 0 !important;
+    overflow-wrap: break-word;
+  }
+
+  .stack-table td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .stack-table td[data-label="Action"]::before,
+  .stack-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .stack-table td[data-label="Action"] > div,
+  .stack-table td[data-label="Actions"] > div {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stack-table td[data-label="Action"] button,
+  .stack-table td[data-label="Actions"] button {
+    flex: 1 1 120px;
+    justify-content: center;
+    padding: 11px 12px !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .calendar-name {
+    min-width: 116px !important;
+    max-width: 116px;
+    z-index: 1;
+  }
+}
