@@ -45,47 +45,349 @@ const DEFAULT_POLICY = {
   notes: "",
 };
 
-// [field, label, short explanation shown in the info tip]
+// The policy fields the form shows, with the database's allowed range for each.
+// Weekly hours and the two pay multipliers are not used in any calculation yet, so the
+// form doesn't show them; their saved values are kept when the policy is saved.
 const POLICY_FIELDS = [
-  [
-    "standard_daily_hours",
-    "Standard hours / day",
-    "Hours paid for a holiday or a full day of approved leave (half for a half day).",
-  ],
-  [
-    "standard_weekly_hours",
-    "Standard hours / week",
-    "The normal working week at this site. Saved for reference; not used in calculations yet.",
-  ],
-  [
-    "daily_overtime_after_hours",
-    "Regular billable hours / day",
-    "Hours billed for a full working day. The shift is these hours plus the break; only time worked beyond the shift is overtime. All hours on a day off count as overtime.",
-  ],
-  [
-    "break_hours",
-    "Break (h / day)",
-    "Part of the shift but not billed. With 8 regular hours and a 1 h break the shift is 9 h: 9:00–18:00 = 8 h billable, no overtime; time after 18:00 is overtime.",
-  ],
-  [
-    "overtime_multiplier",
-    "Overtime pay multiplier",
-    "Pay rate for overtime hours, e.g. 1.5 = time and a half. Saved for the payroll export; not applied yet.",
-  ],
-  [
-    "holiday_work_multiplier",
-    "Holiday work multiplier",
-    "Pay rate for hours worked on a holiday at this site, e.g. 2 = double pay. Saved for the payroll export; not applied yet.",
-  ],
-  [
-    "client_approved_leave_billable_hours",
-    "Billable hours for client-approved leave",
-    "When the client has approved an employee's leave, this many hours per leave day are billed to the client (half for a half day).",
-  ],
+  {
+    key: "daily_overtime_after_hours",
+    label: "Billable hours per working day",
+    hint: "Hours billed to the client for a normal working day. Work beyond these hours plus the break is overtime. All work on a day off is overtime.",
+    min: 0,
+    minExclusive: true,
+    max: 24,
+  },
+  {
+    key: "break_hours",
+    label: "Unbilled break per day",
+    hint: "Part of the shift and paid to the employee, but not billed to the client.",
+    min: 0,
+    max: 12,
+  },
+  {
+    key: "standard_daily_hours",
+    label: "Paid hours for a holiday or leave day",
+    hint: "Hours paid for a holiday at this site, or for a full day of approved leave. A half day gets half.",
+    min: 0,
+    minExclusive: true,
+    max: 24,
+  },
+  {
+    key: "client_approved_leave_billable_hours",
+    label: "Billed hours per client-approved leave day",
+    hint: "When the client has approved an employee's leave, this many hours are billed for each day of it. A half day gets half.",
+    min: 0,
+    max: 24,
+  },
 ];
 
+function rangeMessage({ min, minExclusive, max }) {
+  return minExclusive ? `Enter more than ${min} and at most ${max}.` : `Enter ${min} to ${max}.`;
+}
+
+// Returns { fieldKey: message } for every value the database would refuse.
+function validatePolicy(form) {
+  const errors = {};
+  for (const field of POLICY_FIELDS) {
+    const raw = String(form[field.key] ?? "").trim();
+    const value = Number(raw);
+    if (raw === "" || Number.isNaN(value)) {
+      errors[field.key] = "Enter a number of hours.";
+    } else if (value > field.max || (field.minExclusive ? value <= field.min : value < field.min)) {
+      errors[field.key] = rangeMessage(field);
+    }
+  }
+  const shift = Number(form.daily_overtime_after_hours) + Number(form.break_hours);
+  if (!errors.daily_overtime_after_hours && !errors.break_hours && shift > 24) {
+    errors.break_hours = "Billable hours plus the break can't be more than 24.";
+  }
+  return errors;
+}
+
+function formatHours(value) {
+  return `${Number(value)} h`;
+}
+
+// What saving will do, given the date in the form and the site's saved versions.
+function saveEffectNote(form, policies) {
+  const date = form.effective_from;
+  if (!date) return "";
+  const recalc = "Open timesheets from that date are recalculated; approved weeks stay as they are.";
+  if (policies.some((policy) => policy.effective_from === date)) {
+    return `Saving replaces the version from ${formatLeaveDate(date)}. ${recalc}`;
+  }
+  const latest = policies[0]?.effective_from;
+  if (latest && date < latest) {
+    return `Saving adds a version from ${formatLeaveDate(date)}, before the current one (${formatLeaveDate(latest)}). It applies until then. ${recalc}`;
+  }
+  return `Saving adds a new version from ${formatLeaveDate(date)}. Days before it keep the earlier rules. ${recalc}`;
+}
+
 const EFFECTIVE_FROM_HINT =
-  "The date these rules start. Saving adds a new version; days before this date keep the rules that applied then.";
+  "The date these rules start. A new date adds a version; the date of an existing version replaces it. Days before this date keep the rules that applied then.";
+
+function clockAfter(startHour, hours) {
+  const minutes = Math.round((startHour + hours) * 60) % (24 * 60);
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+function round2(value) {
+  return Math.round(value * 100) / 100;
+}
+
+// Worked examples of the policy's effect, using the same rules as the database's
+// compute_timesheet_entry_hours(): paid = worked up to the shift, billable = paid minus the
+// break, overtime = work beyond the shift, billed only once approved with the client's proof.
+function policyExamples(form) {
+  const billable = Number(form.daily_overtime_after_hours);
+  const breakHours = Number(form.break_hours);
+  const holidayPaid = Number(form.standard_daily_hours);
+  const leaveBilled = Number(form.client_approved_leave_billable_hours);
+  const shift = round2(billable + breakHours);
+  const shortDay = round2(Math.max(Math.min(6, shift - 1), 1));
+  const h = (value) => formatHours(round2(value));
+
+  return [
+    {
+      day: "Working day, full shift",
+      worked: `09:00–${clockAfter(9, shift)} = ${h(shift)}`,
+      paid: h(shift),
+      billable: h(billable),
+      overtime: "None",
+    },
+    {
+      day: "Working day, 2 h late",
+      worked: `09:00–${clockAfter(9, shift + 2)} = ${h(shift + 2)}`,
+      paid: h(shift),
+      billable: `${h(billable)}; ${h(billable + 2)} once the overtime is approved`,
+      overtime: "2 h, needs approval",
+    },
+    {
+      day: "Working day, left early",
+      worked: `09:00–${clockAfter(9, shortDay)} = ${h(shortDay)}`,
+      paid: h(shortDay),
+      billable: h(Math.max(shortDay - breakHours, 0)),
+      overtime: "None",
+    },
+    {
+      day: "Day off (e.g. Saturday), worked",
+      worked: "10:00–14:00 = 4 h",
+      paid: "0 h as normal hours",
+      billable: "0 h; 4 h once approved",
+      overtime: "4 h, all of it, needs approval",
+    },
+    {
+      day: "Holiday, not worked",
+      worked: "0 h",
+      paid: h(holidayPaid),
+      billable: "0 h",
+      overtime: "None",
+    },
+    {
+      day: "Holiday, worked",
+      worked: "10:00–14:00 = 4 h",
+      paid: h(holidayPaid),
+      billable: "0 h; 4 h once approved",
+      overtime: "4 h holiday work, needs approval",
+    },
+    {
+      day: "Full day of approved leave",
+      worked: "0 h",
+      paid: h(holidayPaid),
+      billable: `${h(leaveBilled)} if the client approved the leave, otherwise 0 h`,
+      overtime: "None",
+    },
+    {
+      day: "Half day of approved leave",
+      worked: "0 h",
+      paid: h(holidayPaid / 2),
+      billable: `${h(leaveBilled / 2)} if the client approved the leave, otherwise 0 h`,
+      overtime: "None",
+    },
+  ];
+}
+
+function PolicyExamples({ form }) {
+  const rows = policyExamples(form);
+  return (
+    <details open style={{ marginTop: 14 }}>
+      <summary style={{ cursor: "pointer", color: "#0f172a", fontSize: 13, fontWeight: 850 }}>
+        How these numbers work: examples for one employee
+      </summary>
+      <div style={{ marginTop: 10 }}>
+        <LeaveTable
+          headers={["Day", "Worked", "Paid", "Billed to client", "Overtime"]}
+          columnWidths={["22%", "20%", "14%", "26%", "18%"]}
+        >
+          {rows.map((row) => (
+            <tr key={row.day}>
+              <td style={{ ...tableCellStyle, fontWeight: 800 }}>{row.day}</td>
+              <td style={tableCellStyle}>{row.worked}</td>
+              <td style={tableCellStyle}>{row.paid}</td>
+              <td style={tableCellStyle}>{row.billable}</td>
+              <td style={tableCellStyle}>{row.overtime}</td>
+            </tr>
+          ))}
+        </LeaveTable>
+        <ul style={{ margin: "10px 0 0", paddingLeft: 18, color: "#64748b", fontSize: 12, lineHeight: 1.6 }}>
+          <li>
+            Overtime and holiday work are billed only after Admin/HR approve them with the client&apos;s
+            approval attached by the employee. Overtime pay rates aren&apos;t calculated yet.
+          </li>
+          <li>Employees assigned here as not billable are billed 0 h on every day.</li>
+          <li>Unpaid leave (loss of pay) pays and bills only the hours actually worked.</li>
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+const DAY_TYPES = [
+  ["working", "Scheduled working day"],
+  ["off", "Day off (e.g. weekend)"],
+  ["holiday", "Holiday at this site"],
+  ["leave_full", "Full day of approved leave"],
+  ["leave_half", "Half day of approved leave"],
+];
+
+function hoursBetween(start, end) {
+  if (!start || !end) return 0;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  let minutes = eh * 60 + em - (sh * 60 + sm);
+  if (minutes <= 0) minutes += 24 * 60; // ends after midnight
+  return round2(minutes / 60);
+}
+
+// One day's hours under the policy in the form, following compute_timesheet_entry_hours().
+function computeDay(form, { dayType, worked, overtimeApproved, leaveClientApproved, billableAssignment }) {
+  const billable = Number(form.daily_overtime_after_hours);
+  const breakHours = Number(form.break_hours);
+  const dailyPaid = Number(form.standard_daily_hours);
+  const leaveBilled = Number(form.client_approved_leave_billable_hours);
+  const result = { paid: 0, billable: 0, overtime: 0, holidayWork: 0, leave: 0 };
+
+  if (dayType === "holiday") {
+    result.paid = dailyPaid;
+    result.holidayWork = worked;
+  } else if (dayType === "leave_full" || dayType === "leave_half") {
+    const share = dayType === "leave_full" ? 1 : 0.5;
+    result.leave = dailyPaid * share;
+    result.paid = result.leave + worked;
+    result.billable = worked + (leaveClientApproved ? leaveBilled * share : 0);
+  } else if (worked > 0) {
+    if (dayType === "working") {
+      const shift = billable + breakHours;
+      result.paid = Math.min(worked, shift);
+      result.billable = Math.max(result.paid - breakHours, 0);
+      result.overtime = Math.max(worked - shift, 0);
+    } else {
+      result.overtime = worked;
+    }
+  }
+
+  const extra = result.overtime + result.holidayWork;
+  if (extra > 0 && overtimeApproved) result.billable += extra;
+  if (!billableAssignment) result.billable = 0;
+  return Object.fromEntries(Object.entries(result).map(([key, value]) => [key, round2(value)]));
+}
+
+function PolicyCalculator({ form }) {
+  const [day, setDay] = useState({
+    dayType: "working",
+    start: "09:00",
+    end: "20:00",
+    overtimeApproved: false,
+    leaveClientApproved: true,
+    billableAssignment: true,
+  });
+  const set = (key, value) => setDay((current) => ({ ...current, [key]: value }));
+  const isLeave = day.dayType.startsWith("leave");
+  const worked = hoursBetween(day.start, day.end);
+  const result = computeDay(form, { ...day, worked });
+  const extra = round2(result.overtime + result.holidayWork);
+
+  const cells = [
+    ["Worked", formatHours(worked)],
+    ["Paid", formatHours(result.paid)],
+    ["Billed to client", formatHours(result.billable)],
+    [day.dayType === "holiday" ? "Holiday work" : "Overtime", formatHours(extra)],
+  ];
+
+  return (
+    <div style={{ marginTop: 14, padding: 14, border: "1px solid #e2e8f0", borderRadius: 12, background: "#f8fafc" }}>
+      <div style={{ color: "#0f172a", fontSize: 13, fontWeight: 850 }}>Try a day</div>
+      <div style={{ marginTop: 2, color: "#64748b", fontSize: 12 }}>
+        Uses the values in the form above, before you save. Leave the times empty for a day with no work.
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <FormGrid minWidth={150}>
+          <LeaveField label="Day">
+            <SelectField style={inputStyle} value={day.dayType} onChange={(e) => set("dayType", e.target.value)}>
+              {DAY_TYPES.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </SelectField>
+          </LeaveField>
+          <LeaveField label="Start">
+            <input type="time" style={inputStyle} value={day.start} onChange={(e) => set("start", e.target.value)} />
+          </LeaveField>
+          <LeaveField label="End">
+            <input type="time" style={inputStyle} value={day.end} onChange={(e) => set("end", e.target.value)} />
+          </LeaveField>
+        </FormGrid>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", columnGap: 18, marginTop: 6 }}>
+        {!isLeave && (
+          <LeaveCheckbox
+            label={day.dayType === "holiday" ? "Holiday work approved" : "Overtime approved"}
+            name="calcOvertimeApproved"
+            checked={day.overtimeApproved}
+            onChange={(e) => set("overtimeApproved", e.target.checked)}
+          />
+        )}
+        {isLeave && (
+          <LeaveCheckbox
+            label="Client approved the leave"
+            name="calcLeaveClientApproved"
+            checked={day.leaveClientApproved}
+            onChange={(e) => set("leaveClientApproved", e.target.checked)}
+          />
+        )}
+        <LeaveCheckbox
+          label="Employee is billable to the client"
+          name="calcBillableAssignment"
+          checked={day.billableAssignment}
+          onChange={(e) => set("billableAssignment", e.target.checked)}
+        />
+      </div>
+      <div className="stat-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginTop: 8 }}>
+        {cells.map(([label, value]) => (
+          <div key={label} style={{ padding: 12, borderRadius: 10, background: "#ffffff", border: "1px solid #e2e8f0" }}>
+            <div style={{ color: "#64748b", fontSize: 10, fontWeight: 850, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+              {label}
+            </div>
+            <div style={{ marginTop: 4, color: "#0f172a", fontSize: 18, fontWeight: 900 }}>{value}</div>
+          </div>
+        ))}
+      </div>
+      {extra > 0 && !day.overtimeApproved && day.billableAssignment && (
+        <div style={{ marginTop: 8, color: "#9a3412", fontSize: 12, fontWeight: 700 }}>
+          The {formatHours(extra)} of {day.dayType === "holiday" ? "holiday work" : "overtime"} is billed only once it&apos;s approved.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <div id={id} role="alert" style={{ marginTop: 6, color: "#b91c1c", fontSize: 12, fontWeight: 700 }}>
+      {message}
+    </div>
+  );
+}
 const OVERTIME_PROOF_NOTE =
   "Overtime and holiday work always need the client's approval attached by the employee. Only approved overtime is billed.";
 
@@ -133,6 +435,7 @@ export default function ClientsPage() {
   const [clientForm, setClientForm] = useState({ name: "", externalClientId: "" });
   const [siteForm, setSiteForm] = useState({ clientId: "", countryCode: "IN", name: "" });
   const [policyForm, setPolicyForm] = useState(DEFAULT_POLICY);
+  const [policyErrors, setPolicyErrors] = useState({});
   const [assignmentForm, setAssignmentForm] = useState({
     employeeId: "",
     effectiveFrom: today(),
@@ -146,6 +449,16 @@ export default function ClientsPage() {
   function selectSite(siteId, clientData = clients) {
     setSelectedSiteId(siteId);
     setPolicyForm(policyFormFor(findSite(clientData, siteId)));
+    setPolicyErrors({});
+  }
+
+  function updatePolicyField(key, value) {
+    setPolicyForm((current) => ({ ...current, [key]: value }));
+    setPolicyErrors((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   }
 
   const loadClients = useCallback(async () => {
@@ -243,10 +556,10 @@ export default function ClientsPage() {
 
   function handleSavePolicy(event) {
     event.preventDefault();
-    if (!policyForm.effective_from) {
-      setError("Choose the date this policy takes effect.");
-      return;
-    }
+    const errors = validatePolicy(policyForm);
+    if (!policyForm.effective_from) errors.effective_from = "Choose the date these rules start.";
+    setPolicyErrors(errors);
+    if (Object.keys(errors).length) return;
     run(async () => {
       await saveSitePolicy(selectedSiteId, policyForm);
       const data = await loadClients();
@@ -448,34 +761,74 @@ export default function ClientsPage() {
                     : "No policy saved yet; the defaults below apply."
                 }
               >
-                <form onSubmit={handleSavePolicy}>
+                <form onSubmit={handleSavePolicy} noValidate>
                   <FormGrid minWidth={190}>
                     <LeaveField label="Effective from" required hint={EFFECTIVE_FROM_HINT}>
                       <input
                         type="date"
                         style={inputStyle}
                         value={policyForm.effective_from}
-                        onChange={(e) => setPolicyForm({ ...policyForm, effective_from: e.target.value })}
+                        aria-invalid={Boolean(policyErrors.effective_from)}
+                        aria-describedby={policyErrors.effective_from ? "policy-error-effective_from" : undefined}
+                        onChange={(e) => updatePolicyField("effective_from", e.target.value)}
                       />
+                      <FieldError id="policy-error-effective_from" message={policyErrors.effective_from} />
                     </LeaveField>
-                    {POLICY_FIELDS.map(([key, label, hint]) => (
-                      <LeaveField key={key} label={label} required hint={hint}>
+                    {POLICY_FIELDS.map((field) => (
+                      <LeaveField key={field.key} label={field.label} required hint={field.hint}>
                         <input
                           type="number"
+                          inputMode="decimal"
                           step="0.25"
-                          min="0"
-                          style={inputStyle}
-                          value={policyForm[key]}
-                          onChange={(e) => setPolicyForm({ ...policyForm, [key]: e.target.value })}
+                          min={field.min}
+                          max={field.max}
+                          style={{
+                            ...inputStyle,
+                            ...(policyErrors[field.key] ? { borderColor: "#dc2626" } : null),
+                          }}
+                          value={policyForm[field.key]}
+                          aria-invalid={Boolean(policyErrors[field.key])}
+                          aria-describedby={policyErrors[field.key] ? `policy-error-${field.key}` : undefined}
+                          onChange={(e) => updatePolicyField(field.key, e.target.value)}
                         />
+                        <FieldError id={`policy-error-${field.key}`} message={policyErrors[field.key]} />
                       </LeaveField>
                     ))}
                   </FormGrid>
-                  <p style={{ margin: "14px 0 0", fontSize: 12, color: "#64748b" }}>
+                  {!policyErrors.daily_overtime_after_hours && !policyErrors.break_hours && (
+                    <div
+                      style={{
+                        marginTop: 14,
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        background: "#eff6ff",
+                        color: "#1e3a8a",
+                        fontSize: 13,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Shift:{" "}
+                      {formatHours(
+                        Number(policyForm.daily_overtime_after_hours || 0) + Number(policyForm.break_hours || 0),
+                      )}{" "}
+                      ({formatHours(policyForm.daily_overtime_after_hours || 0)} billable +{" "}
+                      {formatHours(policyForm.break_hours || 0)} break). Work beyond that in a day is overtime.
+                    </div>
+                  )}
+                  {Object.keys(validatePolicy(policyForm)).length === 0 && (
+                    <>
+                      <PolicyExamples form={policyForm} />
+                      <PolicyCalculator form={policyForm} />
+                    </>
+                  )}
+                  <p style={{ margin: "12px 0 0", fontSize: 12, color: "#64748b" }}>
                     {OVERTIME_PROOF_NOTE}
                   </p>
-                  <div style={{ marginTop: 14 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 14 }}>
                     <LeaveButton type="submit" icon={Save} disabled={busy}>Save Policy</LeaveButton>
+                    <span style={{ flex: "1 1 260px", fontSize: 12, color: "#475569" }}>
+                      {saveEffectNote(policyForm, selectedSite.policies)}
+                    </span>
                   </div>
                 </form>
               </LeaveSection>
