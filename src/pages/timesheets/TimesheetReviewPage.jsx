@@ -991,7 +991,7 @@ export default function TimesheetReviewPage() {
                                   "Paid",
                                   "Billable",
                                   "OT / Holiday",
-                                  "Reason",
+                                  "Remarks",
                                   "Actions",
                                 ].map((header) => (
                                   <th key={header} style={tableHeaderStyle}>
@@ -1092,10 +1092,17 @@ export default function TimesheetReviewPage() {
                                       )}
                                   </td>
                                   <td
-                                    title={entry.edit_reason || ""}
+                                    title={[entry.employee_remarks, entry.edit_reason && `Correction: ${entry.edit_reason}`]
+                                      .filter(Boolean)
+                                      .join("\n")}
                                     style={tableCellStyle}
                                   >
-                                    {entry.edit_reason || "-"}
+                                    {entry.employee_remarks || (!entry.edit_reason && "-")}
+                                    {entry.edit_reason && (
+                                      <div style={{ fontSize: 11, color: "#64748b" }}>
+                                        Correction: {entry.edit_reason}
+                                      </div>
+                                    )}
                                   </td>
                                   <td style={tableCellStyle}>
                                     <div
