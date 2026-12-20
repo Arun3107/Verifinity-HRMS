@@ -8,7 +8,7 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import { SkeletonBlock } from "../../components/common/LoadingSkeleton";
-import { signInWithGoogle } from "../../services/authService";
+import { signInWithGoogle, signOut } from "../../services/authService";
 import DevLogin from "./DevLogin";
 
 // Test-account sign-in for the local database and the staging (preview) project.
@@ -88,6 +88,15 @@ export default function LoginPage() {
     return <Navigate to={destination} replace />;
   }
 
+  // Signed in, but no employee record matches this email (or it couldn't be loaded).
+  const noEmployeeRecord = Boolean(user && !profile);
+
+  async function handleSignOut() {
+    setErrorText("");
+    const { error } = await signOut();
+    if (error) setErrorText(error.message);
+  }
+
   async function handleLogin() {
     setErrorText("");
     setLoading(true);
@@ -159,7 +168,22 @@ export default function LoginPage() {
             </div>
           )}
 
-          {!IS_STAGING && (
+          {noEmployeeRecord && (
+            <div className="login-error login-no-record" role="alert">
+              <AlertCircle size={18} />
+              <div>
+                <div>
+                  You&apos;re signed in as <strong>{user.email}</strong>, but there&apos;s no employee
+                  record for this email yet. Ask HR to add you with this email, then sign in again.
+                </div>
+                <button type="button" className="login-signout-button" onClick={handleSignOut}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!IS_STAGING && !noEmployeeRecord && (
             <button
               type="button"
               onClick={handleLogin}
