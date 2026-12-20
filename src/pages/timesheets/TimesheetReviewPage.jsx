@@ -95,6 +95,7 @@ const AUDIT_ACTION_LABELS = {
   timesheet_attachment_removed: "removed a file",
   timesheet_overtime_approved: "approved overtime",
   timesheet_overtime_rejected: "rejected overtime",
+  timesheet_overtime_reopened: "added proof; overtime back to pending",
 };
 
 const AUDIT_FIELDS = [
@@ -118,6 +119,12 @@ function describeAuditChanges(row, timezone) {
   }
   if (row.action === "timesheet_attachment_removed") {
     return [{ label: "File", before: before.file_name || "–", after: "–" }];
+  }
+  if (row.action === "timesheet_overtime_reopened") {
+    return [
+      { label: "Overtime", before: "rejected", after: "pending" },
+      { label: "Proof", before: "–", after: after.file_name || "–" },
+    ];
   }
   if (
     row.action === "timesheet_overtime_approved" ||
@@ -1054,20 +1061,12 @@ export default function TimesheetReviewPage() {
                                           )}
                                           {entry.overtime_status === "pending" &&
                                             !attachmentCount(entry) && (
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setAttachmentsView({
-                                                    entry,
-                                                    canChange:
-                                                      weekEditable || week.status === "approved",
-                                                  })
-                                                }
-                                                title="Attach the client's approval as proof"
-                                                style={otButtonStyle}
+                                              <span
+                                                title="The employee attaches the client's approval from their timesheet."
+                                                style={{ fontSize: 10, color: "#9a3412", alignSelf: "center" }}
                                               >
-                                                Add proof
-                                              </button>
+                                                Waiting for employee's proof
+                                              </span>
                                             )}
                                         </div>
                                       )}
@@ -1095,15 +1094,8 @@ export default function TimesheetReviewPage() {
                                       <AttachmentBadge
                                         count={attachmentCount(entry)}
                                         onClick={() =>
-                                          setAttachmentsView({
-                                            entry,
-                                            canChange:
-                                              (isAdmin && weekEditable) ||
-                                              (canDecideOvertime &&
-                                                (week.status === "submitted" ||
-                                                  (week.status === "approved" &&
-                                                    entry.overtime_status === "pending"))),
-                                          })
+                                          // Admin/HR audit the employee's proof; they don't change it.
+                                          setAttachmentsView({ entry, canChange: false })
                                         }
                                       />
                                       {isAdmin &&

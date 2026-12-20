@@ -184,7 +184,12 @@ export default function TimesheetEntryEditModal({
           </label>
         )}
 
-        <TimesheetAttachments entry={entry} canChange onChanged={onAttachmentsChanged} />
+        {/* Proof comes from the employee; Admin/HR corrections can view files but not change them. */}
+        <TimesheetAttachments
+          entry={entry}
+          canChange={!adminMode}
+          onChanged={onAttachmentsChanged}
+        />
 
         {errorText && (
           <div
