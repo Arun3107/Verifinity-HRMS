@@ -22,6 +22,7 @@ import { LeavePage } from "../../components/leave/LeaveManagementUI";
 import ScheduleEditor from "../../components/timesheets/ScheduleEditor";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
 import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
+import DayTag from "../../components/timesheets/DayTag";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -30,7 +31,6 @@ import { useAuth } from "../../hooks/useAuth";
 import {
   attachmentCount,
   decideOvertime,
-  displayDayStatus,
   formatTimeInTimezone,
   formatTimesheetDate,
   generateAllTimesheets,
@@ -971,7 +971,6 @@ export default function TimesheetReviewPage() {
                                   "Paid",
                                   "Billable",
                                   "OT / Holiday",
-                                  "Status",
                                   "Reason",
                                   "Actions",
                                 ].map((header) => (
@@ -992,7 +991,8 @@ export default function TimesheetReviewPage() {
                                   }}
                                 >
                                   <td style={tableCellStyle}>
-                                    {formatTimesheetDate(entry.work_date)}
+                                    <div>{formatTimesheetDate(entry.work_date)}</div>
+                                    <DayTag entry={entry} />
                                   </td>
                                   <td style={tableCellStyle}>
                                     {formatTimeInTimezone(
@@ -1070,12 +1070,6 @@ export default function TimesheetReviewPage() {
                                             )}
                                         </div>
                                       )}
-                                  </td>
-                                  <td style={tableCellStyle}>
-                                    <Badge status={displayDayStatus(entry)}>
-                                      {entry.leave_type?.name ||
-                                        displayDayStatus(entry).replaceAll("_", " ")}
-                                    </Badge>
                                   </td>
                                   <td
                                     title={entry.edit_reason || ""}

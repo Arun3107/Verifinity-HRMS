@@ -16,6 +16,7 @@ import { describeScheduleDays } from "../../utils/scheduleFormat";
 import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryEditModal";
 import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
 import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
+import DayTag from "../../components/timesheets/DayTag";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -25,7 +26,6 @@ import {
   formatTimesheetDate,
   attachmentCount,
   describeWeekAssignment,
-  displayDayStatus,
   getEmployeeSchedules,
   getMonthTotals,
   getTimesheetWeek,
@@ -76,21 +76,6 @@ const MESSAGE_TONES = {
   neutral: { background: "#f8fafc", color: "#334155", border: "#e2e8f0" },
 };
 
-const DAY_STATUS_LABELS = {
-  worked: "Worked",
-  modified: "Modified",
-  worked_non_scheduled: "Worked — Non-scheduled",
-  weekly_off: "Weekly Off",
-  approved_leave: "Approved Leave",
-  loss_of_pay: "Loss of Pay",
-  company_holiday: "Company Holiday",
-  not_joined: "Not Joined",
-  after_last_working_date: "After Last Working Date",
-  missing_entry: "Missing Entry",
-  not_scheduled: "Not Scheduled",
-  upcoming: "Upcoming",
-};
-
 const WEEK_STATUS_LABELS = {
   draft: "Draft",
   submitted: "Submitted",
@@ -133,7 +118,7 @@ function StatusBadge({ status, label }) {
         whiteSpace: "nowrap",
       }}
     >
-      {label || DAY_STATUS_LABELS[status] || status}
+      {label || status}
     </span>
   );
 }
@@ -926,7 +911,6 @@ export default function MyTimesheetPage() {
                   ["Paid", 65],
                   ["Billable", 70],
                   ["OT / Holiday", 90],
-                  ["Status", 150],
                   ["Remarks / Reason", 190],
                   ["Action", 100],
                 ].map(([header, width]) => (
@@ -951,7 +935,7 @@ export default function MyTimesheetPage() {
             </thead>
             <tbody>
               {loading ? (
-                <TableSkeletonRows rows={7} columns={11} />
+                <TableSkeletonRows rows={7} columns={10} />
               ) : (
                 (week?.entries || []).map((entry) => {
                   const { canEdit, needsHours } = entryEditState(
@@ -969,7 +953,8 @@ export default function MyTimesheetPage() {
                       }}
                     >
                       <td style={tableCellStyle}>
-                        {formatTimesheetDate(entry.work_date)}
+                        <div>{formatTimesheetDate(entry.work_date)}</div>
+                        <DayTag entry={entry} />
                       </td>
                       <td style={tableCellStyle}>
                         {new Intl.DateTimeFormat("en-IN", {
@@ -1036,16 +1021,6 @@ export default function MyTimesheetPage() {
                               : "Add proof"}
                           </button>
                         )}
-                      </td>
-                      <td style={tableCellStyle}>
-                        <StatusBadge
-                          status={displayDayStatus(entry)}
-                          label={
-                            entry.leave_type?.name ||
-                            entry.holiday?.name ||
-                            DAY_STATUS_LABELS[displayDayStatus(entry)]
-                          }
-                        />
                       </td>
                       <td style={tableCellStyle}>
                         <div
