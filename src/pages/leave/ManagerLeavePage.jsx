@@ -171,6 +171,11 @@ export default function ManagerLeavePage() {
     halfDayDate: adminLeaveForm.start_date,
   });
 
+  // Paid leave needs the client's approval, unless every day would be booked as Leave Without Pay.
+  const adminProofRequired =
+    adminLeaveTypeIsPaid &&
+    !(adminLeavePreview?.uses_balance && Number(adminLeavePreview.paid_days) === 0);
+
   function handleAdminLeaveChange(event) {
     const { name, value, type, checked } = event.target;
 
@@ -213,7 +218,7 @@ export default function ManagerLeavePage() {
       return;
     }
 
-    if (adminLeaveTypeIsPaid && !adminProofFile) {
+    if (adminProofRequired && !adminProofFile) {
       setError("Attach the client's approval. Paid leave can't be approved without it.");
       return;
     }
@@ -497,7 +502,7 @@ export default function ManagerLeavePage() {
                   }}
                 />
               </LeaveField>
-              {adminLeaveTypeIsPaid && (
+              {adminProofRequired && (
                 <LeaveField
                   label="Client approval"
                   required
@@ -552,7 +557,7 @@ export default function ManagerLeavePage() {
             "Comments",
             "Action",
           ]}
-          columnWidths={["22%", "18%", "21%", "27%", "12%"]}
+          columnWidths={["22%", "18%", "21%", "22%", "17%"]}
         >
           {requests.length === 0 ? (
             <EmptyTableRow colSpan={5}>No pending leave requests.</EmptyTableRow>
@@ -652,7 +657,7 @@ export default function ManagerLeavePage() {
                           : undefined
                       }
                       onClick={() => handleApprove(request)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       {actionId === request.id ? "Saving..." : "Approve"}
                     </LeaveButton>
@@ -662,7 +667,7 @@ export default function ManagerLeavePage() {
                       icon={X}
                       disabled={Boolean(actionId)}
                       onClick={() => handleReject(request.id)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       Reject
                     </LeaveButton>
@@ -689,7 +694,7 @@ export default function ManagerLeavePage() {
               "Revocation Reason",
               "Action",
             ]}
-            columnWidths={["22%", "18%", "22%", "27%", "11%"]}
+            columnWidths={["22%", "18%", "22%", "23%", "15%"]}
           >
             {approvedRequests.length === 0 ? (
               <EmptyTableRow colSpan={5}>
@@ -774,7 +779,7 @@ export default function ManagerLeavePage() {
                       icon={RotateCcw}
                       disabled={Boolean(actionId)}
                       onClick={() => handleRevoke(request.id)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       {actionId === request.id ? "Revoking..." : "Revoke"}
                     </LeaveButton>

@@ -423,6 +423,11 @@ export default function MyLeavePage() {
     halfDayDate: form.half_day_date,
   });
 
+  // Paid leave needs the client's approval, unless every day would be booked as Leave Without Pay.
+  const proofRequired =
+    Boolean(selectedLeaveType?.is_paid) &&
+    !(shownPreview?.uses_balance && Number(shownPreview.paid_days) === 0);
+
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
     setForm((current) => {
@@ -508,7 +513,7 @@ export default function MyLeavePage() {
       return;
     }
 
-    if (!editingRequestId && selectedLeaveType?.is_paid && !proofFile) {
+    if (!editingRequestId && proofRequired && !proofFile) {
       setError("Attach the client's approval. Paid leave can't be approved without it.");
       return;
     }
@@ -937,7 +942,7 @@ export default function MyLeavePage() {
               {!editingRequestId && <LeaveSplitPreview preview={shownPreview} />}
             </div>
 
-            {!editingRequestId && selectedLeaveType?.is_paid && (
+            {!editingRequestId && proofRequired && (
               <Field label="Client approval" required fullWidth>
                 <input
                   key={proofInputKey}
