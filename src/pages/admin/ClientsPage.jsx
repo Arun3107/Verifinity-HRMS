@@ -86,8 +86,8 @@ const POLICY_FIELDS = [
 
 const EFFECTIVE_FROM_HINT =
   "The date these rules start. Saving adds a new version; days before this date keep the rules that applied then.";
-const OVERTIME_APPROVAL_HINT =
-  "Overtime should only be billed once the client approves it. Saved now; the approval step arrives with Phase 2.";
+const OVERTIME_PROOF_NOTE =
+  "Overtime and holiday work always need the client's approval attached by the employee. Only approved overtime is billed.";
 
 function findSite(clients, siteId) {
   for (const client of clients) {
@@ -471,17 +471,9 @@ export default function ClientsPage() {
                       </LeaveField>
                     ))}
                   </FormGrid>
-                  <div style={{ marginTop: 14 }}>
-                    <LeaveCheckbox
-                      label="Overtime needs client approval before it is billed"
-                      name="overtime_requires_client_approval"
-                      hint={OVERTIME_APPROVAL_HINT}
-                      checked={Boolean(policyForm.overtime_requires_client_approval)}
-                      onChange={(e) =>
-                        setPolicyForm({ ...policyForm, overtime_requires_client_approval: e.target.checked })
-                      }
-                    />
-                  </div>
+                  <p style={{ margin: "14px 0 0", fontSize: 12, color: "#64748b" }}>
+                    {OVERTIME_PROOF_NOTE}
+                  </p>
                   <div style={{ marginTop: 14 }}>
                     <LeaveButton type="submit" icon={Save} disabled={busy}>Save Policy</LeaveButton>
                   </div>
