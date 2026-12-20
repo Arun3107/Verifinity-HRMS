@@ -70,11 +70,12 @@ function LoginLoadingState() {
 }
 
 export default function LoginPage() {
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, profileChecked, loading: authLoading } = useAuth();
   const [errorText, setErrorText] = useState("");
   const [loading, setLoading] = useState(false);
 
-  if (authLoading) {
+  // Also wait while a just-signed-in account's employee record is being looked up.
+  if (authLoading || (user && !profileChecked)) {
     return <LoginLoadingState />;
   }
 
@@ -88,8 +89,8 @@ export default function LoginPage() {
     return <Navigate to={destination} replace />;
   }
 
-  // Signed in, but no employee record matches this email (or it couldn't be loaded).
-  const noEmployeeRecord = Boolean(user && !profile);
+  // Signed in, and the lookup found no employee record for this email (or couldn't load it).
+  const noEmployeeRecord = Boolean(user && profileChecked && !profile);
 
   async function handleSignOut() {
     setErrorText("");
