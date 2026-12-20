@@ -624,4 +624,8 @@ code {
     grid-column: 1 / -1;
     flex-wrap: wrap;
   }
+
+  .schedule-day-row > :nth-child(3) > div {
+    flex: 0 0 auto !important;
+  }
 }
