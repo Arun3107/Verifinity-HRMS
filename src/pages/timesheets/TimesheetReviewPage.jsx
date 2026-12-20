@@ -1218,7 +1218,7 @@ export default function TimesheetReviewPage() {
                           <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>
                             {weekEditable
                               ? "Use Correct to fix hours yourself (a reason is required and recorded), or return the week so the employee fixes it."
-                              : "You cannot correct or approve your own timesheet."}
+                              : "This is your own timesheet. You can approve it, or return it to edit your hours."}
                           </div>
                         )}
                       </div>
