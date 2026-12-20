@@ -59,13 +59,13 @@ const POLICY_FIELDS = [
   ],
   [
     "daily_overtime_after_hours",
-    "Overtime after (h / day)",
-    "On a working day, hours beyond this count as overtime instead of regular paid and billable hours. All hours on a day off count as overtime.",
+    "Regular billable hours / day",
+    "Hours billed for a full working day. The shift is these hours plus the break; only time worked beyond the shift is overtime. All hours on a day off count as overtime.",
   ],
   [
     "break_hours",
     "Break (h / day)",
-    "Taken off billable hours on each working day with hours, e.g. 9:00–17:00 = 8 h worked and paid, 7 h billable with a 1 h break. Paid hours are not reduced.",
+    "Part of the shift but not billed. With 8 regular hours and a 1 h break the shift is 9 h: 9:00–18:00 = 8 h billable, no overtime; time after 18:00 is overtime.",
   ],
   [
     "overtime_multiplier",
