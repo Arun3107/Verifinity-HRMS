@@ -513,19 +513,121 @@ export function buildTimesheetExportRows(weeks) {
 }
 
 /**
- * Explains billable hours that are missing because a day had no client assignment.
- * Returns "" when every day with hours belongs to a client site.
+ * The employee's client-site assignments that overlap the week starting weekStart.
  */
-export function unassignedBillableNote(entries = []) {
+export async function getWeekAssignments(employeeId, weekStart) {
+  const weekEnd = getWeekEndKey(weekStart);
+  const { data, error } = await supabase
+    .from("employee_assignments")
+    .select(
+      "id, client_site_id, effective_from, effective_to, is_billable, site:client_sites (id, name, client:clients (id, name))",
+    )
+    .eq("employee_id", employeeId)
+    .lte("effective_from", weekEnd)
+    .or(`effective_to.is.null,effective_to.gte.${weekStart}`)
+    .order("effective_from");
+
+  if (error) throw error;
+  return data || [];
+}
+
+function assignmentOn(assignments, dateKey) {
+  return assignments.find(
+    (assignment) =>
+      assignment.effective_from <= dateKey &&
+      (!assignment.effective_to || assignment.effective_to >= dateKey),
+  );
+}
+
+function weekDateKeys(weekStart) {
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = parseDateKey(weekStart);
+    date.setDate(date.getDate() + index);
+    return toDateKey(date);
+  });
+}
+
+/**
+ * Tells the employee which client site this week's hours belong to and whether they are billed.
+ * Returns { tone, lines } for a banner; tone is "info" when everything is billable, else "warning".
+ */
+export function describeWeekAssignment(assignments = [], weekStart) {
+  if (!weekStart) return null;
+
+  const days = weekDateKeys(weekStart);
+  const weekEnd = days[6];
+
+  if (!assignments.length) {
+    return {
+      tone: "warning",
+      lines: [
+        "Not assigned to a client site this week, so your hours aren't billed to a client and the company holiday calendar applies.",
+        "If you work for a client, ask HR to assign you.",
+      ],
+    };
+  }
+
+  const shortDate = (key) => formatTimesheetDate(key, { includeYear: false });
+  const lines = assignments.map((assignment) => {
+    const site = assignment.site;
+    const name = site?.client?.name ? `${site.client.name} – ${site.name}` : site?.name || "Client site";
+    const from = assignment.effective_from > weekStart ? ` from ${shortDate(assignment.effective_from)}` : "";
+    const to =
+      assignment.effective_to && assignment.effective_to < weekEnd
+        ? ` until ${shortDate(assignment.effective_to)}`
+        : "";
+    return `${name}${from}${to} · ${assignment.is_billable ? "Billable" : "Not billable"}`;
+  });
+
+  const uncovered = days.filter((day) => !assignmentOn(assignments, day)).length;
+  const anyNotBillable = assignments.some((assignment) => !assignment.is_billable);
+
+  if (uncovered) {
+    lines.push(`No client site on ${uncovered} day(s) this week; hours on those days aren't billed.`);
+  }
+  if (anyNotBillable) {
+    lines.push("Hours at a site marked Not billable aren't billed to the client.");
+  }
+  if (uncovered || anyNotBillable) {
+    lines.push("Ask HR if this is wrong.");
+  }
+
+  return { tone: uncovered || anyNotBillable ? "warning" : "info", lines };
+}
+
+/**
+ * Explains billable hours that are missing because a day had no client assignment,
+ * or (when assignments are given) because the day's assignment is not billable.
+ * Returns "" when every day with hours is billable.
+ */
+export function unassignedBillableNote(entries = [], assignments = null) {
   const daysWithHours = entries.filter(
     (entry) => Number(entry.hours_worked || 0) > 0 || Number(entry.paid_hours || 0) > 0,
   );
   const unassigned = daysWithHours.filter((entry) => !entry.client_site_id);
-  if (!unassigned.length) return "";
-  if (unassigned.length === daysWithHours.length) {
-    return "Not billable: no client assignment for this week";
+  const notBillable = assignments
+    ? daysWithHours.filter(
+        (entry) =>
+          entry.client_site_id && assignmentOn(assignments, entry.work_date)?.is_billable === false,
+      )
+    : [];
+
+  const notes = [];
+  if (unassigned.length) {
+    notes.push(
+      unassigned.length === daysWithHours.length
+        ? "Not billable: no client assignment for this week"
+        : `${unassigned.length} day(s) not billable: no client assignment`,
+    );
   }
-  return `${unassigned.length} day(s) not billable: no client assignment`;
+  if (notBillable.length) {
+    notes.push(
+      notBillable.length === daysWithHours.length
+        ? "Not billable: this week's client assignment is marked not billable"
+        : `${notBillable.length} day(s) not billable: client assignment marked not billable`,
+    );
+  }
+  return notes.join(" · ");
 }
 
 // ---- Day attachments (documents and screenshots on a timesheet day) ----

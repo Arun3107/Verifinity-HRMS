@@ -24,10 +24,12 @@ import {
   formatTimeInTimezone,
   formatTimesheetDate,
   attachmentCount,
+  describeWeekAssignment,
   displayDayStatus,
   getEmployeeSchedules,
   getMonthTotals,
   getTimesheetWeek,
+  getWeekAssignments,
   getWeekEndKey,
   getWeekStartKey,
   shiftWeekKey,
@@ -222,6 +224,8 @@ export default function MyTimesheetPage() {
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
   const [scheduleNotice, setScheduleNotice] = useState("");
+  // { weekStart, list }: kept with its week so a stale list never describes another week.
+  const [assignments, setAssignments] = useState(null);
 
   const loadWeek = useCallback(async () => {
     setLoading(true);
@@ -250,6 +254,24 @@ export default function MyTimesheetPage() {
       console.error(error);
     }
   }, [weekStart]);
+
+  // Client-site assignments for the shown week, to explain where the hours are billed.
+  const employeeId = week?.employee_id;
+  const shownWeekStart = week?.week_start;
+  useEffect(() => {
+    if (!employeeId || !shownWeekStart) return undefined;
+    let active = true;
+
+    getWeekAssignments(employeeId, shownWeekStart)
+      .then((result) => {
+        if (active) setAssignments({ weekStart: shownWeekStart, list: result });
+      })
+      .catch((error) => console.error(error));
+
+    return () => {
+      active = false;
+    };
+  }, [employeeId, shownWeekStart]);
 
   // Month-to-date totals for the month this week belongs to; reloads whenever the week does.
   useEffect(() => {
@@ -345,6 +367,13 @@ export default function MyTimesheetPage() {
     .filter((entry) => entry.canEdit);
   const statusMessage = weekStatusMessage(week);
   const messageTone = MESSAGE_TONES[statusMessage.tone];
+  const weekAssignments =
+    assignments && assignments.weekStart === shownWeekStart ? assignments.list : null;
+  const assignmentStatus = weekAssignments
+    ? describeWeekAssignment(weekAssignments, shownWeekStart)
+    : null;
+  const assignmentTone = assignmentStatus ? MESSAGE_TONES[assignmentStatus.tone] : null;
+  const billableNote = unassignedBillableNote(week?.entries, weekAssignments);
 
   async function handleSubmitWeek() {
     if (!week?.id) return;
@@ -753,6 +782,29 @@ export default function MyTimesheetPage() {
         {statusMessage.text}
       </div>
 
+      {assignmentStatus && (
+        <div
+          style={{
+            marginTop: 12,
+            padding: 12,
+            borderRadius: 12,
+            border: `1px solid ${assignmentTone.border}`,
+            background: assignmentTone.background,
+            color: assignmentTone.color,
+            fontSize: 12,
+            fontWeight: 750,
+            lineHeight: 1.6,
+          }}
+        >
+          <div style={{ textTransform: "uppercase", letterSpacing: 0.6, fontSize: 11, opacity: 0.8 }}>
+            Client site this week
+          </div>
+          {assignmentStatus.lines.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+      )}
+
       {successText && (
         <div
           style={{
@@ -1055,10 +1107,10 @@ export default function MyTimesheetPage() {
               : workingDaysAhead
                 ? `Up to date. Submit after the last working day · Billable so far: ${hours(totals.billable)} h`
                 : `Billable this week: ${hours(totals.billable)} h`}
-            {hasWorkingDays && unassignedBillableNote(week?.entries) && (
+            {hasWorkingDays && billableNote && (
               <span style={{ color: "#9a3412" }}>
                 {" · "}
-                {unassignedBillableNote(week?.entries)}
+                {billableNote}
               </span>
             )}
           </div>
