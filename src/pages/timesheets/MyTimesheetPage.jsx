@@ -363,11 +363,21 @@ export default function MyTimesheetPage() {
   const hasWorkingDays = (week?.entries || []).some(
     (entry) => entry.scheduled_login_at,
   );
+  // Proof is mandatory for every day with overtime or holiday work.
+  const overtimeWithoutProof = (week?.entries || []).filter(
+    (entry) =>
+      Number(entry.overtime_hours || 0) + Number(entry.holiday_work_hours || 0) > 0 &&
+      !attachmentCount(entry),
+  );
   const submitBlockedReason = workingDaysAhead
     ? "You can submit after the last working day of this week"
     : totals.missing > 0
       ? "Enter hours for every working day before submitting"
-      : "";
+      : overtimeWithoutProof.length > 0
+        ? `Attach proof for the overtime on ${overtimeWithoutProof
+            .map((entry) => formatTimesheetDate(entry.work_date))
+            .join(", ")} before submitting`
+        : "";
   const bulkEditableEntries = (week?.entries || [])
     .map((entry) => ({ ...entry, ...entryEditState(entry, isEditable) }))
     .filter((entry) => entry.canEdit);
@@ -1002,7 +1012,9 @@ export default function MyTimesheetPage() {
                         <div>
                           <OvertimeStatusTag entry={entry} />
                         </div>
-                        {!isEditable && canAddOvertimeProof(entry) && (
+                        {canAddOvertimeProof(entry) &&
+                          (entry.overtime_status === "rejected" ||
+                            (entry.overtime_status === "pending" && !attachmentCount(entry))) && (
                           <button
                             type="button"
                             onClick={() => setAttachmentsEntry(entry)}
@@ -1134,7 +1146,9 @@ export default function MyTimesheetPage() {
               ? `${totals.missing} working day(s) still need hours`
               : workingDaysAhead
                 ? `Up to date. Submit after the last working day · Billable so far: ${hours(totals.billable)} h`
-                : `Billable this week: ${hours(totals.billable)} h`}
+                : overtimeWithoutProof.length > 0
+                  ? submitBlockedReason
+                  : `Billable this week: ${hours(totals.billable)} h`}
             {hasWorkingDays && billableNote && (
               <span style={{ color: "#9a3412" }}>
                 {" · "}

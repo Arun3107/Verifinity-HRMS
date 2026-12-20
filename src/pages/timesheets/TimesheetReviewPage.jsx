@@ -1043,7 +1043,7 @@ export default function TimesheetReviewPage() {
                                               type="button"
                                               disabled={actionId === `ot:${entry.id}`}
                                               onClick={() => handleOvertime(entry, "approve")}
-                                              title="Count this overtime toward pay and billing. Needs the client's approval attached when the site requires it."
+                                              title="Count this overtime toward pay and billing. Needs the employee's proof (the client's approval) attached."
                                               style={{ ...otButtonStyle, color: "#166534", borderColor: "#bbf7d0" }}
                                             >
                                               Approve
