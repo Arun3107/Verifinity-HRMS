@@ -17,6 +17,7 @@ import TimesheetEntryEditModal from "../../components/timesheets/TimesheetEntryE
 import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEditModal";
 import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
 import DayTag from "../../components/timesheets/DayTag";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -206,6 +207,7 @@ export default function MyTimesheetPage() {
   const [monthTotals, setMonthTotals] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
   const [scheduleNotice, setScheduleNotice] = useState("");
@@ -390,6 +392,7 @@ export default function MyTimesheetPage() {
       setErrorText(error.message || "Unable to submit the timesheet.");
     } finally {
       setSubmitting(false);
+      setConfirmSubmitOpen(false);
     }
   }
 
@@ -1134,7 +1137,7 @@ export default function MyTimesheetPage() {
           {isEditable && week?.id && hasWorkingDays && (
             <button
               type="button"
-              onClick={handleSubmitWeek}
+              onClick={() => setConfirmSubmitOpen(true)}
               disabled={submitting || loading || Boolean(submitBlockedReason)}
               title={
                 submitBlockedReason || "Send this week to Admin/HR for review"
@@ -1301,6 +1304,41 @@ export default function MyTimesheetPage() {
           onClose={() => setAttachmentsEntry(null)}
           onChanged={refreshWeekQuietly}
         />
+      )}
+
+      {confirmSubmitOpen && (
+        <ConfirmDialog
+          title="Submit this week?"
+          confirmLabel="Submit Week"
+          busy={submitting}
+          onConfirm={handleSubmitWeek}
+          onCancel={() => setConfirmSubmitOpen(false)}
+        >
+          <div>
+            <strong>
+              {formatTimesheetDate(weekStart)} – {formatTimesheetDate(getWeekEndKey(weekStart))}
+            </strong>{" "}
+            goes to Admin/HR for review.
+          </div>
+          <div
+            style={{
+              margin: "10px 0",
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              fontWeight: 750,
+              color: "#0f172a",
+            }}
+          >
+            Worked {hours(totals.hours)} h · Paid {hours(totals.paid)} h · Billable{" "}
+            {hours(totals.billable)} h
+            {totals.overtime > 0 && ` · Overtime ${hours(totals.overtime)} h`}
+          </div>
+          <div style={{ color: "#64748b", fontSize: 12 }}>
+            You can't change the hours after submitting unless Admin/HR returns the week.
+          </div>
+        </ConfirmDialog>
       )}
 
       {bulkEditing && (
