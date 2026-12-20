@@ -508,6 +508,11 @@ export default function MyLeavePage() {
       return;
     }
 
+    if (!editingRequestId && selectedLeaveType?.is_paid && !proofFile) {
+      setError("Attach the client's approval. Paid leave can't be approved without it.");
+      return;
+    }
+
     const startDate = parseDateOnly(form.start_date);
     const endDate = parseDateOnly(form.end_date);
     const startLeaveYear = startDate ? getCurrentLeaveYear(startDate) : null;
@@ -616,7 +621,7 @@ export default function MyLeavePage() {
             await uploadLeaveProof(paidPart, proofFile);
             proofNote = " Client approval attached.";
           } catch (uploadError) {
-            proofNote = ` The client approval file was not attached (${uploadError.message}); add it from My Leave Requests.`;
+            proofNote = ` The client approval wasn't attached (${uploadError.message}). Attach it from My Leave Requests below; your leave can't be approved without it.`;
           }
         }
         setSuccess(
@@ -932,8 +937,8 @@ export default function MyLeavePage() {
               {!editingRequestId && <LeaveSplitPreview preview={shownPreview} />}
             </div>
 
-            {!editingRequestId && (
-              <Field label="Client approval (optional)" fullWidth>
+            {!editingRequestId && selectedLeaveType?.is_paid && (
+              <Field label="Client approval" required fullWidth>
                 <input
                   key={proofInputKey}
                   type="file"
@@ -942,9 +947,9 @@ export default function MyLeavePage() {
                   style={{ fontSize: 13 }}
                 />
                 <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>
-                  If the client approved this leave, attach their email or a screenshot
-                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Only you, your manager and Admin/HR can see it.
-                  You can also add it later from My Leave Requests.
+                  Required for paid leave: attach the client's approval email or a screenshot
+                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Your approver reviews it; the leave can't be
+                  approved without it. Only you, your manager and Admin/HR can see it.
                 </div>
               </Field>
             )}
@@ -1133,7 +1138,7 @@ export default function MyLeavePage() {
                           {request.reason}
                           <LeaveClientApproval
                             request={request}
-                            mode="employee"
+                            mode="applicant"
                             onChanged={loadLeaveData}
                           />
                         </td>

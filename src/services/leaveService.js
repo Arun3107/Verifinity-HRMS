@@ -468,6 +468,7 @@ export async function getMyLeaveRequests() {
       leave_type:leave_types (
         id,
         code,
+        is_paid,
         name,
         deducts_balance
       )
@@ -494,6 +495,7 @@ export async function getEmployeeLeaveRequests(
       leave_type:leave_types (
         id,
         code,
+        is_paid,
         name,
         deducts_balance
       )
@@ -597,6 +599,7 @@ export async function getPendingLeaveApprovals() {
       leave_type:leave_types (
         id,
         code,
+        is_paid,
         name
       )
     `,
@@ -635,6 +638,7 @@ export async function getApprovedLeaveRequestsForManager(
       leave_type:leave_types (
         id,
         code,
+        is_paid,
         name
       )
     `,
@@ -750,15 +754,6 @@ export async function openLeaveProof(storagePath) {
     tab.close();
     throw error;
   }
-}
-
-export async function setLeaveClientApproved(requestId, approved) {
-  const { data, error } = await supabase.rpc("set_leave_client_approved", {
-    p_request_id: requestId,
-    p_approved: approved,
-  });
-  if (error) throw error;
-  return data;
 }
 
 export async function getLeaveCalendar({ startDate, endDate, clientId = null, siteId = null }) {

@@ -1,27 +1,29 @@
 import { useRef, useState } from "react";
-import { CheckCircle2, Paperclip, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Paperclip, Trash2 } from "lucide-react";
 import {
   LEAVE_PROOF_ACCEPT,
   openLeaveProof,
   removeLeaveProof,
-  setLeaveClientApproved,
   uploadLeaveProof,
 } from "../../services/leaveService";
+import { leaveNeedsClientApproval } from "../../utils/leaveUtils";
 
-const OPEN_STATUSES = ["pending_manager", "pending_hr", "approved"];
+const PENDING_STATUSES = ["pending_manager", "pending_hr"];
 
-// Client approval for one leave request.
-//   mode "employee": attach / open / remove the client's approval on your own leave.
-//   mode "admin":    the same, plus tick or untick "client approved" (Admin/HR).
-//   mode "view":     status, plus opening the file (the employee's reporting manager).
+// The client's approval of one leave request.
+//   mode "applicant": whoever applied (the employee, or the person who applied on their
+//                     behalf) attaches, replaces or removes the file while the leave is pending.
+//   mode "view":      approvers and others review it: status and opening the file only.
+// Paid leave needs the file before it can be approved; approving it marks it client approved.
 export default function LeaveClientApproval({ request, mode, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
   const inputRef = useRef(null);
 
-  const canChange = mode !== "view" && OPEN_STATUSES.includes(request.status);
+  const needsApproval = leaveNeedsClientApproval(request);
   const hasProof = Boolean(request.attachment_path);
-  const isLwp = request.leave_type?.code === "lwp";
+  const isPending = PENDING_STATUSES.includes(request.status);
+  const canChange = mode === "applicant" && isPending && !request.client_approved;
 
   async function run(action) {
     setErrorText("");
@@ -52,115 +54,86 @@ export default function LeaveClientApproval({ request, mode, onChanged }) {
     }
   }
 
-  if (isLwp && !hasProof && !request.client_approved) return null;
+  if (!needsApproval && !hasProof) return null;
+
+  let status = null;
+  if (request.client_approved) {
+    status = (
+      <span title="The client approved this leave, so it is billable." style={{ ...statusStyle, color: "#166534" }}>
+        <CheckCircle2 size={13} /> Client approved
+      </span>
+    );
+  } else if (needsApproval && isPending && !hasProof) {
+    status = (
+      <span style={{ ...statusStyle, color: "#b45309" }}>
+        <AlertTriangle size={13} />
+        {mode === "applicant"
+          ? "Attach the client's approval so this can be approved"
+          : "No client approval attached. The employee must attach it before this can be approved."}
+      </span>
+    );
+  } else if (needsApproval && isPending && hasProof && mode === "view") {
+    status = <span style={{ ...statusStyle, color: "#334155" }}>Client approval attached. Review it before approving.</span>;
+  }
 
   return (
     <div style={{ marginTop: 8, fontSize: 11 }}>
-      {request.client_approved ? (
-        <span
-          title="The client approved this leave, so it is billable."
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-            color: "#166534",
-            fontWeight: 800,
-          }}
-        >
-          <CheckCircle2 size={13} /> Client approved
-        </span>
-      ) : (
-        mode !== "employee" && (
-          <span style={{ color: "#64748b", fontWeight: 700 }}>Not client approved</span>
-        )
-      )}
+      {status}
 
-      {mode === "view" && hasProof && (
-        <div style={{ marginTop: 4 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: status ? 4 : 0 }}>
+        {hasProof && (
           <button type="button" onClick={handleOpen} style={linkStyle} title="Open in a new tab">
             <Paperclip size={12} /> {request.attachment_file_name || "Client approval"}
           </button>
-        </div>
-      )}
-
-      {mode !== "view" && (
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 }}>
-          {hasProof ? (
-            <>
-              <button type="button" onClick={handleOpen} style={linkStyle} title="Open in a new tab">
-                <Paperclip size={12} /> {request.attachment_file_name || "Client approval"}
-              </button>
-              {canChange && !request.client_approved && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("Remove the client approval file?")) {
-                      run(() => removeLeaveProof(request.id));
-                    }
-                  }}
-                  aria-label="Remove the client approval file"
-                  style={{ ...linkStyle, color: "#b91c1c" }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              )}
-            </>
-          ) : (
-            canChange && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => inputRef.current?.click()}
-                title="PNG, JPG, PDF, EML or MSG, up to 5 MB. Only the employee, their manager and Admin/HR can see it."
-                style={linkStyle}
-              >
-                <Paperclip size={12} /> {busy ? "Uploading..." : "Attach client approval"}
-              </button>
-            )
-          )}
-          {canChange && hasProof && !request.client_approved && (
+        )}
+        {canChange && hasProof && (
+          <>
             <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} style={linkStyle}>
-              Replace
+              {busy ? "Uploading..." : "Replace"}
             </button>
-          )}
-          {mode === "admin" && canChange && (
             <button
               type="button"
-              disabled={busy || (!hasProof && !request.client_approved)}
-              onClick={() => run(() => setLeaveClientApproved(request.id, !request.client_approved))}
-              title={
-                hasProof || request.client_approved
-                  ? "Client-approved leave is billable at the site's leave hours."
-                  : "Attach the client's approval first."
-              }
-              style={{
-                ...linkStyle,
-                padding: "2px 8px",
-                border: "1px solid #cbd5e1",
-                borderRadius: 7,
-                opacity: busy || (!hasProof && !request.client_approved) ? 0.5 : 1,
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm("Remove the client approval file? Paid leave can't be approved without it.")) {
+                  run(() => removeLeaveProof(request.id));
+                }
               }}
+              aria-label="Remove the client approval file"
+              style={{ ...linkStyle, color: "#b91c1c" }}
             >
-              {request.client_approved ? "Undo client approval" : "Mark client approved"}
+              <Trash2 size={12} />
             </button>
-          )}
-          <input
-            ref={inputRef}
-            type="file"
-            accept={LEAVE_PROOF_ACCEPT}
-            onChange={handleFile}
-            style={{ display: "none" }}
-          />
-        </div>
-      )}
+          </>
+        )}
+        {canChange && !hasProof && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+            title="PNG, JPG, PDF, EML or MSG, up to 5 MB. Only the employee, their manager and Admin/HR can see it."
+            style={{ ...linkStyle, padding: "2px 8px", border: "1px solid #cbd5e1", borderRadius: 7 }}
+          >
+            <Paperclip size={12} /> {busy ? "Uploading..." : "Attach client approval"}
+          </button>
+        )}
+        {canChange && (
+          <input ref={inputRef} type="file" accept={LEAVE_PROOF_ACCEPT} onChange={handleFile} style={{ display: "none" }} />
+        )}
+      </div>
 
-      {errorText && (
-        <div style={{ marginTop: 4, color: "#b91c1c", fontWeight: 700 }}>{errorText}</div>
-      )}
+      {errorText && <div style={{ marginTop: 4, color: "#b91c1c", fontWeight: 700 }}>{errorText}</div>}
     </div>
   );
 }
+
+const statusStyle = {
+  display: "inline-flex",
+  alignItems: "flex-start",
+  gap: 4,
+  fontWeight: 800,
+  lineHeight: 1.35,
+};
 
 const linkStyle = {
   display: "inline-flex",
