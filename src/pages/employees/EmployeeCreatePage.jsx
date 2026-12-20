@@ -10,6 +10,12 @@ import {
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
 import {
+  countryLabel,
+  createAssignment,
+  getActiveSites,
+  siteLabel,
+} from "../../services/clientService";
+import {
   createEmployeeProfile,
   getDepartments,
   getManagerOptions,
@@ -53,10 +59,12 @@ export default function EmployeeCreatePage() {
 
   const [departments, setDepartments] = useState([]);
   const [managers, setManagers] = useState([]);
+  const [sites, setSites] = useState([]);
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [offerLetter, setOfferLetter] = useState(null);
   const [createdEmployeeId, setCreatedEmployeeId] = useState(null);
+  const [assignmentCreated, setAssignmentCreated] = useState(false);
 
   const [form, setForm] = useState({
     employeeCode: "",
@@ -65,6 +73,8 @@ export default function EmployeeCreatePage() {
     departmentId: "",
     designation: "",
     managerId: "",
+    clientSiteId: "",
+    isBillable: true,
     dateOfJoining: "",
     role: "employee",
   });
@@ -72,13 +82,15 @@ export default function EmployeeCreatePage() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const [departmentData, managerData] = await Promise.all([
+        const [departmentData, managerData, siteData] = await Promise.all([
           getDepartments(),
           getManagerOptions(),
+          getActiveSites(),
         ]);
 
         setDepartments(departmentData);
         setManagers(managerData);
+        setSites(siteData);
       } catch (error) {
         console.error(error);
         setErrorText(error.message);
@@ -114,6 +126,23 @@ export default function EmployeeCreatePage() {
 
       if (!employeeId) {
         throw new Error("Employee was created, but its profile ID was not returned.");
+      }
+
+      if (form.clientSiteId && !assignmentCreated) {
+        try {
+          await createAssignment({
+            employeeId,
+            siteId: form.clientSiteId,
+            effectiveFrom: form.dateOfJoining,
+            isBillable: form.isBillable,
+          });
+        } catch (assignmentError) {
+          throw new Error(
+            `Employee was created, but the client assignment failed: ${assignmentError.message}`,
+            { cause: assignmentError },
+          );
+        }
+        setAssignmentCreated(true);
       }
 
       await uploadEmployeeSignedOfferLetter(employeeId, offerLetter);
@@ -323,7 +352,50 @@ export default function EmployeeCreatePage() {
           </div>
 
           <div>
-            <label style={labelStyle}>Date of Joining</label>
+            <label style={labelStyle}>Client & Location</label>
+            <SelectField
+              style={inputStyle}
+              value={form.clientSiteId}
+              disabled={assignmentCreated}
+              onChange={(event) =>
+                updateField("clientSiteId", event.target.value)
+              }
+            >
+              <option value="">No client yet</option>
+              {sites.map((site) => (
+                <option key={site.id} value={site.id}>
+                  {siteLabel(site)} ({countryLabel(site.country_code)})
+                </option>
+              ))}
+            </SelectField>
+            {form.clientSiteId ? (
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginTop: 8,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: "#334155",
+                  cursor: assignmentCreated ? "default" : "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.isBillable}
+                  disabled={assignmentCreated}
+                  onChange={(event) =>
+                    updateField("isBillable", event.target.checked)
+                  }
+                />
+                Billable to client
+              </label>
+            ) : null}
+          </div>
+
+          <div>
+            <label style={labelStyle}>Date of Joining *</label>
             <div
               style={{ position: "relative", cursor: "pointer" }}
               onClick={() => {
@@ -350,6 +422,7 @@ export default function EmployeeCreatePage() {
                 ref={dateInputRef}
                 style={{ ...inputStyle, paddingLeft: 40, cursor: "pointer" }}
                 value={form.dateOfJoining}
+                required
                 onChange={(event) =>
                   updateField("dateOfJoining", event.target.value)
                 }
