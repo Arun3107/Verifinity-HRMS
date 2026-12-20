@@ -502,7 +502,7 @@ export default function MyProfilePage() {
 
   return (
     <div style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",

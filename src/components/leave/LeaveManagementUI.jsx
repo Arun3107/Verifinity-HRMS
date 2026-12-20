@@ -32,7 +32,7 @@ export function LeavePage({ icon: Icon, title, description, headerContent, child
         boxSizing: "border-box",
       }}
     >
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",

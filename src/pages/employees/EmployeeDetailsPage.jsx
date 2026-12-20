@@ -744,7 +744,7 @@ export default function EmployeeDetailsPage() {
         Back to Employees
       </button>
 
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",

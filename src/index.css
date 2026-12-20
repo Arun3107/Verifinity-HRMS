@@ -454,3 +454,51 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+/* Phones and small tablets (matches MOBILE_QUERY in src/hooks/useIsMobile.js).
+   Pages are styled inline, so these overrides use !important. */
+@media (max-width: 860px) {
+  .page-hero {
+    padding: 18px !important;
+    margin-bottom: 14px !important;
+    border-radius: 20px !important;
+  }
+
+  .page-hero h1 {
+    font-size: 24px !important;
+  }
+
+  .page-hero p {
+    font-size: 13px !important;
+  }
+
+  .page-hero div[style*="width: 74px"] {
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 16px !important;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .stat-grid > div {
+    padding: 10px !important;
+  }
+
+  /* Dialogs: never taller than the screen. */
+  [role="dialog"],
+  form[style*="min(5"],
+  div[style*="min(5"] {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  /* Comfortable tap targets and no zoom-on-focus in iOS (inputs under 16px zoom the page). */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

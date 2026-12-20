@@ -647,7 +647,7 @@ export default function MyLeavePage() {
         boxSizing: "border-box",
       }}
     >
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",
