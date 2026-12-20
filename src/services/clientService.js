@@ -67,6 +67,21 @@ export async function getActiveSites() {
     .sort((a, b) => siteLabel(a).localeCompare(siteLabel(b)));
 }
 
+// Hours of a regular shift at a site on a date: "overtime after" hours plus the break
+// (defaults 8 + 1), the same rule the hours calculation uses.
+export async function getSiteShiftHours(siteId, date) {
+  const { data, error } = await supabase.rpc("client_site_policy_on", {
+    p_client_site_id: siteId,
+    p_date: date,
+  });
+  if (error) throw error;
+
+  const policy = Array.isArray(data) ? data[0] : data;
+  return (
+    Number(policy?.daily_overtime_after_hours ?? 8) + Number(policy?.break_hours ?? 1)
+  );
+}
+
 export async function createClient({ name, externalClientId }) {
   const { data, error } = await supabase
     .from("clients")

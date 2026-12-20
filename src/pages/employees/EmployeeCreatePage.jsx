@@ -10,6 +10,14 @@ import {
 } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
 import {
+  countryLabel,
+  createAssignment,
+  getActiveSites,
+  getSiteShiftHours,
+  siteLabel,
+} from "../../services/clientService";
+import { createEmployeeScheduleVersion } from "../../services/timesheetService";
+import {
   createEmployeeProfile,
   getDepartments,
   getManagerOptions,
@@ -38,6 +46,17 @@ const labelStyle = {
   letterSpacing: "0.02em",
 };
 
+const hintStyle = { marginTop: 6, fontSize: 12, color: "#64748b", lineHeight: 1.4 };
+
+const DEFAULT_START = "09:00";
+
+// "09:00" + 9 h -> "18:00"; wraps past midnight for overnight shifts.
+function addHours(time, hours) {
+  const [h, m] = time.split(":").map(Number);
+  const total = (((h * 60 + m + Math.round(hours * 60)) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
 const sectionCardStyle = {
   background: "#ffffff",
   border: "1px solid #e5e7eb",
@@ -53,10 +72,19 @@ export default function EmployeeCreatePage() {
 
   const [departments, setDepartments] = useState([]);
   const [managers, setManagers] = useState([]);
+  const [sites, setSites] = useState([]);
   const [saving, setSaving] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [offerLetter, setOfferLetter] = useState(null);
   const [createdEmployeeId, setCreatedEmployeeId] = useState(null);
+  const [assignmentCreated, setAssignmentCreated] = useState(false);
+  const [scheduleCreated, setScheduleCreated] = useState(false);
+  const [shiftHours, setShiftHours] = useState(9);
+  const [schedule, setSchedule] = useState({
+    enabled: true,
+    start: DEFAULT_START,
+    end: addHours(DEFAULT_START, 9),
+  });
 
   const [form, setForm] = useState({
     employeeCode: "",
@@ -65,6 +93,8 @@ export default function EmployeeCreatePage() {
     departmentId: "",
     designation: "",
     managerId: "",
+    clientSiteId: "",
+    isBillable: true,
     dateOfJoining: "",
     role: "employee",
   });
@@ -72,13 +102,15 @@ export default function EmployeeCreatePage() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const [departmentData, managerData] = await Promise.all([
+        const [departmentData, managerData, siteData] = await Promise.all([
           getDepartments(),
           getManagerOptions(),
+          getActiveSites(),
         ]);
 
         setDepartments(departmentData);
         setManagers(managerData);
+        setSites(siteData);
       } catch (error) {
         console.error(error);
         setErrorText(error.message);
@@ -87,6 +119,25 @@ export default function EmployeeCreatePage() {
 
     loadOptions();
   }, []);
+
+  const selectedSite = sites.find((site) => site.id === form.clientSiteId);
+
+  // Default shift length follows the chosen site's policy on the joining date.
+  useEffect(() => {
+    if (!form.clientSiteId) return undefined;
+    let cancelled = false;
+    const onDate = form.dateOfJoining || new Date().toISOString().slice(0, 10);
+    getSiteShiftHours(form.clientSiteId, onDate)
+      .then((hours) => {
+        if (cancelled) return;
+        setShiftHours(hours);
+        setSchedule((current) => ({ ...current, end: addHours(current.start, hours) }));
+      })
+      .catch((error) => console.warn("Could not load the site's shift hours:", error.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [form.clientSiteId, form.dateOfJoining]);
 
   function updateField(field, value) {
     setForm((current) => ({
@@ -114,6 +165,51 @@ export default function EmployeeCreatePage() {
 
       if (!employeeId) {
         throw new Error("Employee was created, but its profile ID was not returned.");
+      }
+
+      if (form.clientSiteId && !assignmentCreated) {
+        try {
+          await createAssignment({
+            employeeId,
+            siteId: form.clientSiteId,
+            effectiveFrom: form.dateOfJoining,
+            isBillable: form.isBillable,
+          });
+        } catch (assignmentError) {
+          throw new Error(
+            `Employee was created, but the client assignment failed: ${assignmentError.message}`,
+            { cause: assignmentError },
+          );
+        }
+        setAssignmentCreated(true);
+      }
+
+      if (selectedSite && schedule.enabled && !scheduleCreated) {
+        try {
+          await createEmployeeScheduleVersion({
+            employeeId,
+            workingTimezone: selectedSite.timezone,
+            effectiveFrom: form.dateOfJoining,
+            changeReason: "Set when the employee was created",
+            approveImmediately: true,
+            submit: true,
+            days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+              const working = weekday <= 5;
+              return {
+                iso_weekday: weekday,
+                is_working_day: working,
+                login_time: working ? schedule.start : null,
+                logout_time: working ? schedule.end : null,
+              };
+            }),
+          });
+        } catch (scheduleError) {
+          throw new Error(
+            `Employee was created, but the work schedule failed: ${scheduleError.message}`,
+            { cause: scheduleError },
+          );
+        }
+        setScheduleCreated(true);
       }
 
       await uploadEmployeeSignedOfferLetter(employeeId, offerLetter);
@@ -291,6 +387,9 @@ export default function EmployeeCreatePage() {
                 </option>
               ))}
             </SelectField>
+            <div style={hintStyle}>
+              Internal team. The client the employee works for goes in Client &amp; Location.
+            </div>
           </div>
 
           <div>
@@ -323,7 +422,50 @@ export default function EmployeeCreatePage() {
           </div>
 
           <div>
-            <label style={labelStyle}>Date of Joining</label>
+            <label style={labelStyle}>Client & Location</label>
+            <SelectField
+              style={inputStyle}
+              value={form.clientSiteId}
+              disabled={assignmentCreated}
+              onChange={(event) =>
+                updateField("clientSiteId", event.target.value)
+              }
+            >
+              <option value="">No client yet</option>
+              {sites.map((site) => (
+                <option key={site.id} value={site.id}>
+                  {siteLabel(site)} ({countryLabel(site.country_code)})
+                </option>
+              ))}
+            </SelectField>
+            {form.clientSiteId ? (
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginTop: 8,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: "#334155",
+                  cursor: assignmentCreated ? "default" : "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.isBillable}
+                  disabled={assignmentCreated}
+                  onChange={(event) =>
+                    updateField("isBillable", event.target.checked)
+                  }
+                />
+                Billable to client
+              </label>
+            ) : null}
+          </div>
+
+          <div>
+            <label style={labelStyle}>Date of Joining *</label>
             <div
               style={{ position: "relative", cursor: "pointer" }}
               onClick={() => {
@@ -350,6 +492,7 @@ export default function EmployeeCreatePage() {
                 ref={dateInputRef}
                 style={{ ...inputStyle, paddingLeft: 40, cursor: "pointer" }}
                 value={form.dateOfJoining}
+                required
                 onChange={(event) =>
                   updateField("dateOfJoining", event.target.value)
                 }
@@ -370,6 +513,70 @@ export default function EmployeeCreatePage() {
               <option value="hr">HR</option>
             </SelectField>
           </div>
+
+          {selectedSite ? (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label style={labelStyle}>Work Schedule</label>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: "#334155",
+                  cursor: scheduleCreated ? "default" : "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={schedule.enabled}
+                  disabled={scheduleCreated}
+                  onChange={(event) =>
+                    setSchedule((current) => ({ ...current, enabled: event.target.checked }))
+                  }
+                />
+                Set a Monday–Friday schedule
+              </label>
+              {schedule.enabled ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                  <input
+                    type="time"
+                    aria-label="Shift start"
+                    style={{ ...inputStyle, width: 140 }}
+                    value={schedule.start}
+                    disabled={scheduleCreated}
+                    required
+                    onChange={(event) => {
+                      const start = event.target.value;
+                      setSchedule((current) => ({
+                        ...current,
+                        start,
+                        end: start ? addHours(start, shiftHours) : current.end,
+                      }));
+                    }}
+                  />
+                  <span style={{ color: "#64748b", fontWeight: 700 }}>to</span>
+                  <input
+                    type="time"
+                    aria-label="Shift end"
+                    style={{ ...inputStyle, width: 140 }}
+                    value={schedule.end}
+                    disabled={scheduleCreated}
+                    required
+                    onChange={(event) =>
+                      setSchedule((current) => ({ ...current, end: event.target.value }))
+                    }
+                  />
+                </div>
+              ) : null}
+              <div style={hintStyle}>
+                {schedule.enabled
+                  ? `Times in ${selectedSite.timezone}. A regular shift at this site is ${shiftHours} h including the break. Starts on the date of joining; change it later in Timesheet Management.`
+                  : "No schedule: every day shows as Off until one is set in Timesheet Management."}
+              </div>
+            </div>
+          ) : null}
 
           <div style={{ gridColumn: "1 / -1" }}>
             <label style={labelStyle}>Signed Offer Letter *</label>

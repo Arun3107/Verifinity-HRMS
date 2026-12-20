@@ -4,7 +4,8 @@ import { supabase } from "../../services/supabaseClient";
 // Test environments only: one-click sign-in as the test users from supabase/seed.sql.
 // LoginPage renders this only with VITE_ENABLE_DEV_LOGIN=true (set for local and Vercel
 // Preview, never Production) and never when the app points at the production project.
-const DEV_USERS = ["admin", "hr", "manager", "employee", "payroll"];
+// "newhire" has a login only after it is created on a test database (see supabase/test-logins/newhire.sql).
+const DEV_USERS = ["admin", "hr", "manager", "employee", "payroll", "newhire"];
 const DEV_PASSWORD = "devpassword"; // matches supabase/seed.sql; test databases only
 
 export default function DevLogin({ onError, label = "Test login" }) {

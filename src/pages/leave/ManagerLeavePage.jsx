@@ -232,9 +232,24 @@ export default function ManagerLeavePage() {
     });
   }
 
-  async function handleApprove(id) {
+  async function handleApprove(request) {
+    const id = request.id;
     setError("");
     setSuccess("");
+
+    const dates =
+      request.start_date === request.end_date
+        ? formatLeaveDate(request.start_date)
+        : `${formatLeaveDate(request.start_date)} to ${formatLeaveDate(request.end_date)}`;
+    if (
+      !window.confirm(
+        `Approve ${request.leave_type?.name || "leave"} for ${request.employee?.full_name || "this employee"}: ` +
+          `${dates} (${formatLeaveDays(request.calculated_days)})?`,
+      )
+    ) {
+      return;
+    }
+
     setActionId(id);
 
     try {
@@ -576,7 +591,7 @@ export default function ManagerLeavePage() {
                       type="button"
                       icon={Check}
                       disabled={Boolean(actionId)}
-                      onClick={() => handleApprove(request.id)}
+                      onClick={() => handleApprove(request)}
                       style={{ borderRadius: 10, padding: "8px 11px" }}
                     >
                       {actionId === request.id ? "Saving..." : "Approve"}

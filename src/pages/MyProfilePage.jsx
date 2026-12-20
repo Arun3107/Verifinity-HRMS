@@ -1448,10 +1448,52 @@ export default function MyProfilePage() {
             bottom: 18,
             display: "flex",
             justifyContent: "flex-end",
+            alignItems: "center",
+            gap: 12,
             marginTop: 22,
             pointerEvents: "none",
           }}
         >
+          {!editingTab && !requiredDocumentStatus.complete && (
+            <div
+              role="status"
+              style={{
+                pointerEvents: "auto",
+                maxWidth: 380,
+                padding: "9px 13px",
+                borderRadius: 12,
+                background: "#fff7ed",
+                border: "1px solid #fed7aa",
+                color: "#9a3412",
+                fontSize: 13,
+                fontWeight: 700,
+                boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
+              }}
+            >
+              To submit, upload:{" "}
+              {EMPLOYEE_DOCUMENT_TYPES.filter((item) =>
+                requiredDocumentStatus.missing.includes(item.type),
+              )
+                .map((item) => item.label)
+                .join(", ")}
+              .{" "}
+              <button
+                type="button"
+                onClick={() => setActiveTab("documents")}
+                style={{
+                  padding: 0,
+                  border: 0,
+                  background: "transparent",
+                  color: "#1d4ed8",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  textDecoration: "underline",
+                }}
+              >
+                Go to Documents
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleSubmit}

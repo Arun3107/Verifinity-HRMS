@@ -845,7 +845,27 @@ export default function TimesheetReviewPage() {
               <SectionSkeleton rows={6} />
             ) : filteredWeeks.length === 0 ? (
               <div style={{ padding: 30, textAlign: "center", color: "#64748b" }}>
-                No timesheet weeks match these filters.
+                {statusFilter === "submitted" && weeks.length === 0 ? (
+                  <>
+                    Nothing is waiting for review this week.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter("all")}
+                      style={{
+                        border: "none",
+                        background: "none",
+                        padding: 0,
+                        color: "#2563eb",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Show all timesheets for this week
+                    </button>
+                  </>
+                ) : (
+                  "No timesheet weeks match these filters."
+                )}
               </div>
             ) : (
               filteredWeeks.map((week) => {
@@ -971,7 +991,7 @@ export default function TimesheetReviewPage() {
                                   "Paid",
                                   "Billable",
                                   "OT / Holiday",
-                                  "Reason",
+                                  "Remarks",
                                   "Actions",
                                 ].map((header) => (
                                   <th key={header} style={tableHeaderStyle}>
@@ -1072,10 +1092,17 @@ export default function TimesheetReviewPage() {
                                       )}
                                   </td>
                                   <td
-                                    title={entry.edit_reason || ""}
+                                    title={[entry.employee_remarks, entry.edit_reason && `Correction: ${entry.edit_reason}`]
+                                      .filter(Boolean)
+                                      .join("\n")}
                                     style={tableCellStyle}
                                   >
-                                    {entry.edit_reason || "-"}
+                                    {entry.employee_remarks || (!entry.edit_reason && "-")}
+                                    {entry.edit_reason && (
+                                      <div style={{ fontSize: 11, color: "#64748b" }}>
+                                        Correction: {entry.edit_reason}
+                                      </div>
+                                    )}
                                   </td>
                                   <td style={tableCellStyle}>
                                     <div

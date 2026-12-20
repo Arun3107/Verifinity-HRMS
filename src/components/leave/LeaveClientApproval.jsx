@@ -13,7 +13,7 @@ const OPEN_STATUSES = ["pending_manager", "pending_hr", "approved"];
 // Client approval for one leave request.
 //   mode "employee": attach / open / remove the client's approval on your own leave.
 //   mode "admin":    the same, plus tick or untick "client approved" (Admin/HR).
-//   mode "view":     status only (managers never see the file).
+//   mode "view":     status, plus opening the file (the employee's reporting manager).
 export default function LeaveClientApproval({ request, mode, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -75,6 +75,14 @@ export default function LeaveClientApproval({ request, mode, onChanged }) {
         )
       )}
 
+      {mode === "view" && hasProof && (
+        <div style={{ marginTop: 4 }}>
+          <button type="button" onClick={handleOpen} style={linkStyle} title="Open in a new tab">
+            <Paperclip size={12} /> {request.attachment_file_name || "Client approval"}
+          </button>
+        </div>
+      )}
+
       {mode !== "view" && (
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 }}>
           {hasProof ? (
@@ -104,7 +112,7 @@ export default function LeaveClientApproval({ request, mode, onChanged }) {
                 type="button"
                 disabled={busy}
                 onClick={() => inputRef.current?.click()}
-                title="PNG, JPG, PDF, EML or MSG, up to 5 MB. Only the employee and Admin/HR can see it."
+                title="PNG, JPG, PDF, EML or MSG, up to 5 MB. Only the employee, their manager and Admin/HR can see it."
                 style={linkStyle}
               >
                 <Paperclip size={12} /> {busy ? "Uploading..." : "Attach client approval"}

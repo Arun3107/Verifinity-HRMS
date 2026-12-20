@@ -975,7 +975,7 @@ export default function MyLeavePage() {
                 />
                 <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>
                   If the client approved this leave, attach their email or a screenshot
-                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Only you and Admin/HR can see it.
+                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Only you, your manager and Admin/HR can see it.
                   You can also add it later from My Leave Requests.
                 </div>
               </Field>
