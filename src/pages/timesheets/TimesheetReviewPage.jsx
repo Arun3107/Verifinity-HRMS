@@ -863,6 +863,9 @@ export default function TimesheetReviewPage() {
                   EDITABLE_WEEK_STATUSES.includes(week.status) ||
                   (week.status === "submitted" &&
                     week.employee_id !== profile?.id);
+                // Admin/HR decide other people's overtime; an admin may also decide their own.
+                const canDecideOvertime =
+                  isAdmin && (week.employee_id !== profile?.id || role === "admin");
                 const billableNote = unassignedBillableNote(entries);
                 const expanded = expandedWeekId === week.id;
 
@@ -1023,11 +1026,10 @@ export default function TimesheetReviewPage() {
                                     <div>
                                       <OvertimeStatusTag entry={entry} />
                                     </div>
-                                    {isAdmin &&
+                                    {canDecideOvertime &&
                                       entry.overtime_status &&
                                       entry.overtime_status !== "none" &&
-                                      week.status !== "locked" &&
-                                      week.employee_id !== profile?.id && (
+                                      week.status !== "locked" && (
                                         <div
                                           style={{
                                             display: "flex",
@@ -1210,7 +1212,7 @@ export default function TimesheetReviewPage() {
                           <div style={{ marginTop: 8, fontSize: 11, color: "#64748b" }}>
                             {weekEditable
                               ? "Use Correct to fix hours yourself (a reason is required and recorded), or return the week so the employee fixes it."
-                              : "You cannot correct or approve your own timesheet."}
+                              : "This is your own timesheet. You can approve it, or return it to edit your hours."}
                           </div>
                         )}
                       </div>

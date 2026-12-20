@@ -11,8 +11,10 @@
 --       client's approval can be attached when it arrives. Never once the week is locked.
 --   * Admin/HR can still open every file and approve or reject overtime (unchanged), but
 --     cannot add or remove files on anyone else's day. On their own timesheet they follow
---     the same employee rules; this replaces the own-week exception that
---     20261220130000_allow_self_timesheet_approval added to this function.
+--     the same employee rules. This replaces the Admin/HR attachment rights that
+--     20261220130000_allow_self_timesheet_approval and
+--     20261220140000_admin_self_overtime_decision gave this function. An admin may still
+--     approve or reject their own overtime (decide_timesheet_overtime is unchanged here).
 --   * When the employee adds a file to a day whose overtime was rejected, the overtime goes
 --     back to pending for Admin/HR to review again. The reset is written to audit_logs.
 
