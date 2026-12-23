@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
   Building2,
   Check,
   CheckCircle2,
@@ -21,6 +20,7 @@ import {
   reactivateDepartment,
   updateDepartment,
 } from "../../services/employeeService";
+import PageMessage from "../../components/common/PageMessage";
 
 const inputStyle = {
   width: "100%",
@@ -465,45 +465,9 @@ export default function DepartmentsPage() {
         </div>
       </section>
 
-      {errorText && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-            padding: 13,
-            marginBottom: 14,
-            border: "1px solid #fecaca",
-            borderRadius: 13,
-            background: "#fef2f2",
-            color: "#991b1b",
-            fontWeight: 750,
-          }}
-        >
-          <AlertCircle size={18} />
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
-      {successText && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-            padding: 13,
-            marginBottom: 14,
-            border: "1px solid #bbf7d0",
-            borderRadius: 13,
-            background: "#ecfdf5",
-            color: "#166534",
-            fontWeight: 750,
-          }}
-        >
-          <CheckCircle2 size={18} />
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
       <div
         style={{

@@ -9,7 +9,6 @@ import {
   CalendarDays,
   FileUp,
   FileText,
-  Save,
   WalletCards,
   PackageCheck,
 } from "lucide-react";
@@ -23,7 +22,6 @@ import {
   getManagerOptions,
   getEmployeeOnboardingHistory,
   requestEmployeeOnboardingChanges,
-  updateEmployeeEmploymentInfo,
   uploadEmployeeSignedOfferLetter,
 } from "../../services/employeeService";
 import {
@@ -49,11 +47,15 @@ import {
   getCurrentLeaveYear,
 } from "../../utils/leaveUtils";
 import { useAuth } from "../../hooks/useAuth";
+import PageMessage from "../../components/common/PageMessage";
+import EmployeeDetailsForm from "../../components/employees/EmployeeDetailsForm";
+import { employeeFormValues } from "../../utils/employeeForm";
 
-function DetailCard({ title, children }) {
+function DetailCard({ title, children, style }) {
   return (
     <section
       style={{
+        ...style,
         background: "#ffffff",
         border: "1px solid #e6eaf0",
         borderRadius: 22,
@@ -298,7 +300,7 @@ function getLeaveStatusLabel(status) {
 export default function EmployeeDetailsPage() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const { role } = useAuth();
+  const { role, profile: currentProfile } = useAuth();
 
   const [employee, setEmployee] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -313,7 +315,6 @@ export default function EmployeeDetailsPage() {
   const [showSensitiveDetails, setShowSensitiveDetails] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [managers, setManagers] = useState([]);
-  const [savingEmployment, setSavingEmployment] = useState(false);
   const [offerLetterUploading, setOfferLetterUploading] = useState(false);
   const [successText, setSuccessText] = useState("");
   const [leaveBalances, setLeaveBalances] = useState([]);
@@ -321,16 +322,6 @@ export default function EmployeeDetailsPage() {
   const [leaveLoading, setLeaveLoading] = useState(false);
   const [leaveError, setLeaveError] = useState("");
   const [leaveYear, setLeaveYear] = useState(getCurrentLeaveYear());
-  const [editForm, setEditForm] = useState({
-    employeeCode: "",
-    departmentId: "",
-    designation: "",
-    managerId: "",
-    dateOfJoining: "",
-    employmentStatus: "",
-    role: "",
-    isActive: true,
-  });
 
   useEffect(() => {
     async function loadDocuments() {
@@ -433,16 +424,6 @@ export default function EmployeeDetailsPage() {
         ]);
         setEmployee(data);
         setReviewHistory(history);
-        setEditForm({
-          employeeCode: data.employee_code || "",
-          departmentId: data.departments?.id || "",
-          designation: data.designation || "",
-          managerId: data.manager?.id || "",
-          dateOfJoining: data.date_of_joining || "",
-          employmentStatus: data.employment_status || "",
-          role: data.role || "employee",
-          isActive: Boolean(data.is_active),
-        });
       } catch (error) {
         console.error(error);
         setErrorText(error.message);
@@ -689,32 +670,6 @@ export default function EmployeeDetailsPage() {
     }
   }
 
-  function updateEditField(field, value) {
-    setEditForm((current) => ({
-      ...current,
-      [field]: value,
-    }));
-  }
-
-  async function handleSaveEmploymentInfo(event) {
-    event.preventDefault();
-    setSuccessText("");
-    setErrorText("");
-    setSavingEmployment(true);
-
-    try {
-      await updateEmployeeEmploymentInfo(employee.id, editForm);
-      const refreshedEmployee = await getEmployeeById(employee.id);
-      setEmployee(refreshedEmployee);
-      setSuccessText("Employment information updated successfully.");
-    } catch (error) {
-      console.error(error);
-      setErrorText(error.message);
-    } finally {
-      setSavingEmployment(false);
-    }
-  }
-
   return (
     <div
       style={{
@@ -744,7 +699,7 @@ export default function EmployeeDetailsPage() {
         Back to Employees
       </button>
 
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",
@@ -938,37 +893,9 @@ export default function EmployeeDetailsPage() {
         })}
       </div>
 
-      {successText && (
-        <div
-          style={{
-            background: "#ecfdf5",
-            color: "#166534",
-            border: "1px solid #bbf7d0",
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 18,
-            fontWeight: 700,
-          }}
-        >
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
-      {errorText && (
-        <div
-          style={{
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-            borderRadius: 12,
-            padding: 12,
-            marginBottom: 18,
-            fontWeight: 700,
-          }}
-        >
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       {activeTab === "profile" && (
         <div
@@ -979,7 +906,7 @@ export default function EmployeeDetailsPage() {
           }}
         >
           {/* Onboarding Review Card */}
-          <DetailCard title="Onboarding Review">
+          <DetailCard title="Onboarding Review" style={{ order: employee.onboarding_status === "approved" ? 3 : 0 }}>
             <div
               style={{
                 display: "flex",
@@ -1310,7 +1237,7 @@ export default function EmployeeDetailsPage() {
             )}
           </DetailCard>
 
-          <DetailCard title="Submitted Personal & Payroll Details">
+          <DetailCard title="Submitted Personal & Payroll Details" style={{ order: 2 }}>
             {pendingPayload && (
               <div
                 style={{
@@ -1586,337 +1513,23 @@ export default function EmployeeDetailsPage() {
             </div>
           </DetailCard>
 
-          {role !== "payroll" && (
-            <DetailCard title="Employment Information">
-            <form onSubmit={handleSaveEmploymentInfo}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns:
-                    "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
-                  gap: "18px 20px",
-                }}
-              >
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Employee ID
-                  </label>
-                  <input
-                    value={editForm.employeeCode}
-                    onChange={(event) =>
-                      updateEditField("employeeCode", event.target.value)
-                    }
-                    placeholder="Example: EMP-001"
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Department
-                  </label>
-                  <SelectField
-                    value={editForm.departmentId}
-                    onChange={(event) =>
-                      updateEditField("departmentId", event.target.value)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="">Select department</option>
-                    {departments.map((department) => (
-                      <option key={department.id} value={department.id}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Designation
-                  </label>
-                  <input
-                    value={editForm.designation}
-                    onChange={(event) =>
-                      updateEditField("designation", event.target.value)
-                    }
-                    placeholder="Example: Customer Support Executive"
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Reporting Manager
-                  </label>
-                  <SelectField
-                    value={editForm.managerId}
-                    onChange={(event) =>
-                      updateEditField("managerId", event.target.value)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="">Select manager</option>
-                    {managers
-                      .filter((manager) => manager.id !== employee.id)
-                      .map((manager) => (
-                        <option key={manager.id} value={manager.id}>
-                          {manager.full_name} - {manager.verifinity_email}
-                        </option>
-                      ))}
-                  </SelectField>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Date of Joining
-                  </label>
-                  <input
-                    type="date"
-                    value={editForm.dateOfJoining}
-                    onChange={(event) =>
-                      updateEditField("dateOfJoining", event.target.value)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      colorScheme: "light",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Employment Status
-                  </label>
-                  <SelectField
-                    value={editForm.employmentStatus}
-                    onChange={(event) =>
-                      updateEditField("employmentStatus", event.target.value)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="active">Active</option>
-                    <option value="probation">Probation</option>
-                    <option value="notice_period">Notice Period</option>
-                    <option value="inactive">Inactive</option>
-                  </SelectField>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Role
-                  </label>
-                  <SelectField
-                    value={editForm.role}
-                    onChange={(event) =>
-                      updateEditField("role", event.target.value)
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="manager">Manager</option>
-                    <option value="hr">HR</option>
-                    <option value="admin">Admin</option>
-                  </SelectField>
-                </div>
-
-                <div>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 13,
-                      fontWeight: 800,
-                      color: "#374151",
-                      marginBottom: 7,
-                    }}
-                  >
-                    Account Status
-                  </label>
-                  <SelectField
-                    value={editForm.isActive ? "active" : "inactive"}
-                    onChange={(event) =>
-                      updateEditField(
-                        "isActive",
-                        event.target.value === "active",
-                      )
-                    }
-                    style={{
-                      width: "100%",
-                      padding: "11px 12px",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: 9,
-                      fontSize: 14,
-                      background: "#ffffff",
-                      color: "#111827",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </SelectField>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  marginTop: 18,
-                }}
-              >
-                <button
-                  type="submit"
-                  disabled={savingEmployment}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    border: 0,
-                    background: "#2563eb",
-                    color: "#ffffff",
-                    borderRadius: 9,
-                    padding: "11px 16px",
-                    cursor: savingEmployment ? "not-allowed" : "pointer",
-                    fontWeight: 800,
-                    opacity: savingEmployment ? 0.7 : 1,
-                    boxShadow: "0 4px 10px rgba(37, 99, 235, 0.18)",
-                  }}
-                >
-                  <Save size={16} />
-                  {savingEmployment ? "Saving..." : "Save Employment Info"}
-                </button>
-              </div>
-            </form>
+          {role !== "payroll" ? (
+            <DetailCard title="Employee details" style={{ order: 1 }}>
+              <EmployeeDetailsForm
+                key={JSON.stringify(employeeFormValues(employee))}
+                employee={employee}
+                departments={departments}
+                managers={managers}
+                currentProfileId={currentProfile?.id}
+                onSaved={setEmployee}
+                onError={setErrorText}
+                onSuccess={setSuccessText}
+              />
             </DetailCard>
-          )}
-
+          ) : (
           <div
             style={{
+              order: 1,
               display: "grid",
               gridTemplateColumns:
                 "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
@@ -1961,6 +1574,7 @@ export default function EmployeeDetailsPage() {
               />
             </DetailCard>
           </div>
+          )}
         </div>
       )}
 

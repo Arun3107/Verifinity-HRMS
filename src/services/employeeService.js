@@ -206,6 +206,7 @@ export async function getEmployeeById(employeeId) {
     .select(
       `
       id,
+      auth_user_id,
       employee_code,
       full_name,
       verifinity_email,
@@ -629,6 +630,39 @@ export async function updateEmployeeEmploymentInfo(employeeId, payload) {
   } catch (balanceError) {
     console.warn(
       "Employment information was saved, but leave balance recalculation failed:",
+      balanceError.message,
+    );
+  }
+
+  return data;
+}
+
+// Admin/HR: save an employee's contact, job and access details in one go.
+// Changing the work email of an employee who has signed in before unlinks their login: they
+// must sign in with the new email next time.
+export async function updateEmployeeDetails(employeeId, payload) {
+  const { data, error } = await supabase.rpc("update_employee_details", {
+    p_employee_id: employeeId,
+    p_full_name: payload.fullName,
+    p_verifinity_email: payload.email,
+    p_phone: payload.phone || null,
+    p_employee_code: payload.employeeCode || null,
+    p_department_id: payload.departmentId || null,
+    p_designation: payload.designation || null,
+    p_manager_id: payload.managerId || null,
+    p_date_of_joining: payload.dateOfJoining || null,
+    p_employment_status: payload.employmentStatus || "active",
+    p_role: payload.role || "employee",
+    p_is_active: Boolean(payload.isActive),
+  });
+
+  if (error) throw error;
+
+  try {
+    await recalculateLeaveBalances(employeeId);
+  } catch (balanceError) {
+    console.warn(
+      "Employee details were saved, but leave balance recalculation failed:",
       balanceError.message,
     );
   }

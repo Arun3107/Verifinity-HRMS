@@ -19,7 +19,6 @@ import { getActiveSites, siteLabel, countryLabel } from "../../services/clientSe
 import {
   EmptyTableRow,
   FormGrid,
-  LeaveAlert,
   LeaveButton,
   LeaveField,
   LeavePage,
@@ -33,6 +32,7 @@ import {
 } from "../../components/leave/leaveStyles";
 import { formatLeaveDate } from "../../utils/leaveUtils";
 import SelectField from "../../components/common/SelectField";
+import PageMessage from "../../components/common/PageMessage";
 
 const initialForm = {
   holiday_date: "",
@@ -272,8 +272,8 @@ export default function HolidayManagementPage() {
         </div>
       }
     >
-      {error && <LeaveAlert type="error">{error}</LeaveAlert>}
-      {success && <LeaveAlert type="success">{success}</LeaveAlert>}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       <div style={{ marginBottom: 18 }}>
         <LeaveSection

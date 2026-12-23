@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  AlertCircle,
   BadgeIndianRupee,
   Building2,
-  CheckCircle2,
   CreditCard,
   FileText,
   HeartPulse,
@@ -28,6 +26,7 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
   hasRequiredEmployeeDocuments,
 } from "../services/employeeService";
+import PageMessage from "../components/common/PageMessage";
 
 const inputStyle = {
   width: "100%",
@@ -502,7 +501,7 @@ export default function MyProfilePage() {
 
   return (
     <div style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",
@@ -667,45 +666,9 @@ export default function MyProfilePage() {
         </div>
       )}
 
-      {errorText && (
-        <div
-          style={{
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <AlertCircle size={18} />
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
-      {successText && (
-        <div
-          style={{
-            background: "#ecfdf5",
-            color: "#166534",
-            border: "1px solid #bbf7d0",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <CheckCircle2 size={18} />
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
       <div
         style={{
@@ -1442,7 +1405,7 @@ export default function MyProfilePage() {
       </SectionCard>
 
       {showSubmitButton && (
-        <div
+        <div className="profile-submit-bar"
           style={{
             position: "sticky",
             bottom: 18,

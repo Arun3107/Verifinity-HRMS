@@ -8,7 +8,7 @@ import {
   UserRoundCheck,
 } from "lucide-react";
 import { SkeletonBlock } from "../../components/common/LoadingSkeleton";
-import { signInWithGoogle } from "../../services/authService";
+import { signInWithGoogle, signOut } from "../../services/authService";
 import DevLogin from "./DevLogin";
 
 // Test-account sign-in for the local database and the staging (preview) project.
@@ -70,11 +70,12 @@ function LoginLoadingState() {
 }
 
 export default function LoginPage() {
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, profileChecked, loading: authLoading } = useAuth();
   const [errorText, setErrorText] = useState("");
   const [loading, setLoading] = useState(false);
 
-  if (authLoading) {
+  // Also wait while a just-signed-in account's employee record is being looked up.
+  if (authLoading || (user && !profileChecked)) {
     return <LoginLoadingState />;
   }
 
@@ -86,6 +87,15 @@ export default function LoginPage() {
         : "/profile";
 
     return <Navigate to={destination} replace />;
+  }
+
+  // Signed in, and the lookup found no employee record for this email (or couldn't load it).
+  const noEmployeeRecord = Boolean(user && profileChecked && !profile);
+
+  async function handleSignOut() {
+    setErrorText("");
+    const { error } = await signOut();
+    if (error) setErrorText(error.message);
   }
 
   async function handleLogin() {
@@ -159,7 +169,22 @@ export default function LoginPage() {
             </div>
           )}
 
-          {!IS_STAGING && (
+          {noEmployeeRecord && (
+            <div className="login-error login-no-record" role="alert">
+              <AlertCircle size={18} />
+              <div>
+                <div>
+                  You&apos;re signed in as <strong>{user.email}</strong>, but there&apos;s no employee
+                  record for this email yet. Ask HR to add you with this email, then sign in again.
+                </div>
+                <button type="button" className="login-signout-button" onClick={handleSignOut}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!IS_STAGING && !noEmployeeRecord && (
             <button
               type="button"
               onClick={handleLogin}

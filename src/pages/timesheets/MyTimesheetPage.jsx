@@ -18,6 +18,7 @@ import TimesheetBulkEditModal from "../../components/timesheets/TimesheetBulkEdi
 import OvertimeStatusTag from "../../components/timesheets/OvertimeStatusTag";
 import DayTag from "../../components/timesheets/DayTag";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { useIsMobile } from "../../hooks/useIsMobile";
 import {
   AttachmentBadge,
   TimesheetAttachmentsModal,
@@ -38,6 +39,7 @@ import {
   unassignedBillableNote,
   weekMonthKey,
 } from "../../services/timesheetService";
+import PageMessage from "../../components/common/PageMessage";
 
 const EDITABLE_WEEK_STATUSES = ["draft", "returned"];
 const NON_EDITABLE_DAY_STATUSES = ["not_joined", "after_last_working_date"];
@@ -208,6 +210,7 @@ export default function MyTimesheetPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const isMobile = useIsMobile();
   const [errorText, setErrorText] = useState("");
   const [successText, setSuccessText] = useState("");
   const [scheduleNotice, setScheduleNotice] = useState("");
@@ -396,6 +399,107 @@ export default function MyTimesheetPage() {
     }
   }
 
+  // What a day shows, shared by the desktop table row and the phone card.
+  function entryParts(entry) {
+    const { canEdit, needsHours } = entryEditState(entry, isEditable);
+    const overtimeHours = Number(entry.overtime_hours || 0);
+    const holidayHours = Number(entry.holiday_work_hours || 0);
+    const clip = isMobile
+      ? {}
+      : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+
+    return {
+      weekday: new Intl.DateTimeFormat("en-IN", { weekday: "short" }).format(
+        new Date(`${entry.work_date}T00:00:00`),
+      ),
+      start: formatTimeInTimezone(entry.actual_login_at, entry.working_timezone),
+      end: formatTimeInTimezone(entry.actual_logout_at, entry.working_timezone),
+      hasTimes: Boolean(entry.actual_login_at || entry.actual_logout_at),
+      hasExtraHours: overtimeHours > 0 || holidayHours > 0,
+      hasRemarks: Boolean(entry.employee_remarks || entry.edit_reason),
+      overtime: (
+        <>
+          {overtimeHours > 0 && `${hours(entry.overtime_hours)} OT`}
+          {holidayHours > 0 && `${hours(entry.holiday_work_hours)} holiday`}
+          {!overtimeHours && !holidayHours && "-"}
+          <div>
+            <OvertimeStatusTag entry={entry} />
+          </div>
+          {canAddOvertimeProof(entry) &&
+            (entry.overtime_status === "rejected" ||
+              (entry.overtime_status === "pending" && !attachmentCount(entry))) && (
+              <button
+                type="button"
+                onClick={() => setAttachmentsEntry(entry)}
+                title="Attach the client's approval for this overtime"
+                style={{
+                  marginTop: 4,
+                  padding: isMobile ? "6px 12px" : "2px 8px",
+                  border: "1px solid #fed7aa",
+                  borderRadius: 999,
+                  background: "#ffffff",
+                  color: "#9a3412",
+                  fontSize: isMobile ? 12 : 10,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                {entry.overtime_status === "rejected" ? "Add proof & resubmit" : "Add proof"}
+              </button>
+            )}
+        </>
+      ),
+      remarks: (
+        <>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <AttachmentBadge
+              count={attachmentCount(entry)}
+              onClick={() => setAttachmentsEntry(entry)}
+            />
+            <div title={entry.employee_remarks || ""} style={{ ...clip, fontSize: 12 }}>
+              {entry.employee_remarks || (isMobile ? "" : "-")}
+            </div>
+          </div>
+          {entry.edit_reason && (
+            <div
+              title={entry.edit_reason}
+              style={{ ...clip, marginTop: 3, color: "#9a3412", fontSize: isMobile ? 11 : 10, fontWeight: 750 }}
+            >
+              Reason: {entry.edit_reason}
+            </div>
+          )}
+        </>
+      ),
+      action: (
+        <button
+          type="button"
+          disabled={!canEdit}
+          onClick={() => setEditingEntry(entry)}
+          title={canEdit ? "Enter or change hours for this day" : "This day cannot be edited"}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            alignSelf: "flex-start",
+            flexShrink: 0,
+            padding: isMobile ? "10px 14px" : "7px 9px",
+            border: needsHours ? "1px solid #2563eb" : "1px solid #cbd5e1",
+            borderRadius: 8,
+            background: needsHours ? "#2563eb" : "#ffffff",
+            color: needsHours ? "#ffffff" : "#2563eb",
+            fontSize: isMobile ? 13 : 11,
+            fontWeight: 850,
+            cursor: canEdit ? "pointer" : "not-allowed",
+            opacity: canEdit ? 1 : 0.4,
+          }}
+        >
+          <Edit3 size={14} />
+          {needsHours ? "Add hours" : "Edit"}
+        </button>
+      ),
+    };
+  }
+
   return (
     <div
       style={{
@@ -405,7 +509,7 @@ export default function MyTimesheetPage() {
         boxSizing: "border-box",
       }}
     >
-      <section
+      <section className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",
@@ -693,7 +797,7 @@ export default function MyTimesheetPage() {
         </button>
       </div>
 
-      <div
+      <div className="stat-grid"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
@@ -809,37 +913,9 @@ export default function MyTimesheetPage() {
         </div>
       )}
 
-      {successText && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: 12,
-            borderRadius: 12,
-            background: "#f0fdf4",
-            color: "#166534",
-            fontSize: 12,
-            fontWeight: 750,
-          }}
-        >
-          {successText}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
-      {errorText && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: 12,
-            borderRadius: 12,
-            background: "#fef2f2",
-            color: "#b91c1c",
-            fontSize: 12,
-            fontWeight: 750,
-          }}
-        >
-          {errorText}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       <section
         style={{
@@ -894,6 +970,71 @@ export default function MyTimesheetPage() {
           )}
         </div>
 
+        {isMobile ? (
+          <div style={{ display: "grid" }}>
+            {loading ? (
+              <div style={{ padding: 16, color: "#64748b", fontSize: 13 }}>Loading the week...</div>
+            ) : (
+              (week?.entries || []).map((entry) => {
+                const parts = entryParts(entry);
+                return (
+                  <article
+                    key={entry.id}
+                    style={{
+                      padding: "12px 14px",
+                      borderBottom: "1px solid #e2e8f0",
+                      background: entry.manually_modified ? "#fff7ed" : "#ffffff",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 14, fontWeight: 900, color: "#0f172a" }}>
+                          {parts.weekday}, {formatTimesheetDate(entry.work_date)}
+                        </div>
+                        <DayTag entry={entry} />
+                      </div>
+                      {parts.action}
+                    </div>
+                    {parts.hasTimes && (
+                      <div style={{ marginTop: 8, fontSize: 13, color: "#334155", fontWeight: 750 }}>
+                        {parts.start} – {parts.end}
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                        gap: 8,
+                        marginTop: 8,
+                      }}
+                    >
+                      {[
+                        ["Worked", hours(entry.hours_worked)],
+                        ["Paid", hours(entry.paid_hours)],
+                        ["Billable", hours(entry.billable_hours)],
+                      ].map(([label, value]) => (
+                        <div key={label}>
+                          <div style={{ fontSize: 10, fontWeight: 850, color: "#64748b", textTransform: "uppercase" }}>
+                            {label}
+                          </div>
+                          <div style={{ fontSize: 14, fontWeight: 900, color: "#0f172a" }}>{value}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {parts.hasExtraHours && (
+                      <div style={{ marginTop: 8, fontSize: 12, color: "#334155", fontWeight: 750 }}>
+                        {parts.overtime}
+                      </div>
+                    )}
+                    {(parts.hasRemarks || attachmentCount(entry) > 0) && (
+                      <div style={{ marginTop: 8, fontSize: 12, color: "#334155" }}>{parts.remarks}</div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+        ) : (
         <div style={{ overflowX: "auto" }}>
           <table
             style={{
@@ -941,11 +1082,7 @@ export default function MyTimesheetPage() {
                 <TableSkeletonRows rows={7} columns={10} />
               ) : (
                 (week?.entries || []).map((entry) => {
-                  const { canEdit, needsHours } = entryEditState(
-                    entry,
-                    isEditable,
-                  );
-
+                  const parts = entryParts(entry);
                   return (
                     <tr
                       key={entry.id}
@@ -959,23 +1096,9 @@ export default function MyTimesheetPage() {
                         <div>{formatTimesheetDate(entry.work_date)}</div>
                         <DayTag entry={entry} />
                       </td>
-                      <td style={tableCellStyle}>
-                        {new Intl.DateTimeFormat("en-IN", {
-                          weekday: "short",
-                        }).format(new Date(`${entry.work_date}T00:00:00`))}
-                      </td>
-                      <td style={tableCellStyle}>
-                        {formatTimeInTimezone(
-                          entry.actual_login_at,
-                          entry.working_timezone,
-                        )}
-                      </td>
-                      <td style={tableCellStyle}>
-                        {formatTimeInTimezone(
-                          entry.actual_logout_at,
-                          entry.working_timezone,
-                        )}
-                      </td>
+                      <td style={tableCellStyle}>{parts.weekday}</td>
+                      <td style={tableCellStyle}>{parts.start}</td>
+                      <td style={tableCellStyle}>{parts.end}</td>
                       <td
                         style={{
                           ...tableCellStyle,
@@ -989,115 +1112,9 @@ export default function MyTimesheetPage() {
                       <td style={tableCellStyle}>
                         {hours(entry.billable_hours)}
                       </td>
-                      <td style={tableCellStyle}>
-                        {Number(entry.overtime_hours || 0) > 0 &&
-                          `${hours(entry.overtime_hours)} OT`}
-                        {Number(entry.holiday_work_hours || 0) > 0 &&
-                          `${hours(entry.holiday_work_hours)} holiday`}
-                        {!Number(entry.overtime_hours || 0) &&
-                          !Number(entry.holiday_work_hours || 0) &&
-                          "-"}
-                        <div>
-                          <OvertimeStatusTag entry={entry} />
-                        </div>
-                        {canAddOvertimeProof(entry) &&
-                          (entry.overtime_status === "rejected" ||
-                            (entry.overtime_status === "pending" && !attachmentCount(entry))) && (
-                          <button
-                            type="button"
-                            onClick={() => setAttachmentsEntry(entry)}
-                            title="Attach the client's approval for this overtime"
-                            style={{
-                              marginTop: 4,
-                              padding: "2px 8px",
-                              border: "1px solid #fed7aa",
-                              borderRadius: 999,
-                              background: "#ffffff",
-                              color: "#9a3412",
-                              fontSize: 10,
-                              fontWeight: 800,
-                              cursor: "pointer",
-                            }}
-                          >
-                            {entry.overtime_status === "rejected"
-                              ? "Add proof & resubmit"
-                              : "Add proof"}
-                          </button>
-                        )}
-                      </td>
-                      <td style={tableCellStyle}>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                            minWidth: 0,
-                          }}
-                        >
-                          <AttachmentBadge
-                            count={attachmentCount(entry)}
-                            onClick={() => setAttachmentsEntry(entry)}
-                          />
-                          <div
-                            title={entry.employee_remarks || ""}
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              fontSize: 12,
-                            }}
-                          >
-                            {entry.employee_remarks || "-"}
-                          </div>
-                        </div>
-                        {entry.edit_reason && (
-                          <div
-                            title={entry.edit_reason}
-                            style={{
-                              marginTop: 3,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              color: "#9a3412",
-                              fontSize: 10,
-                              fontWeight: 750,
-                            }}
-                          >
-                            Reason: {entry.edit_reason}
-                          </div>
-                        )}
-                      </td>
-                      <td style={tableCellStyle}>
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => setEditingEntry(entry)}
-                          title={
-                            canEdit
-                              ? "Enter or change hours for this day"
-                              : "This day cannot be edited"
-                          }
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 5,
-                            padding: "7px 9px",
-                            border: needsHours
-                              ? "1px solid #2563eb"
-                              : "1px solid #cbd5e1",
-                            borderRadius: 8,
-                            background: needsHours ? "#2563eb" : "#ffffff",
-                            color: needsHours ? "#ffffff" : "#2563eb",
-                            fontSize: 11,
-                            fontWeight: 850,
-                            cursor: canEdit ? "pointer" : "not-allowed",
-                            opacity: canEdit ? 1 : 0.4,
-                          }}
-                        >
-                          <Edit3 size={14} />
-                          {needsHours ? "Add hours" : "Edit"}
-                        </button>
-                      </td>
+                      <td style={tableCellStyle}>{parts.overtime}</td>
+                      <td style={tableCellStyle}>{parts.remarks}</td>
+                      <td style={tableCellStyle}>{parts.action}</td>
                     </tr>
                   );
                 })
@@ -1105,12 +1122,14 @@ export default function MyTimesheetPage() {
             </tbody>
           </table>
         </div>
+        )}
 
         <div
           style={{
             display: "flex",
             justifyContent: "flex-end",
-            alignItems: "center",
+            flexDirection: isMobile ? "column" : "row",
+            alignItems: isMobile ? "stretch" : "center",
             gap: 12,
             padding: 15,
             borderTop: "1px solid #e2e8f0",
@@ -1144,9 +1163,10 @@ export default function MyTimesheetPage() {
               }
               style={{
                 display: "inline-flex",
+                justifyContent: "center",
                 alignItems: "center",
                 gap: 6,
-                padding: "10px 14px",
+                padding: isMobile ? "13px 14px" : "10px 14px",
                 border: 0,
                 borderRadius: 10,
                 background: "#2563eb",

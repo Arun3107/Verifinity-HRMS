@@ -16,15 +16,16 @@ import {
   getApprovedLeaveRequestsForManager,
   getLeaveTypes,
   getPendingLeaveApprovals,
+  LEAVE_PROOF_ACCEPT,
   rejectLeaveRequest,
   revokeLeaveRequest,
   splitMessage,
+  uploadLeaveProof,
 } from "../../services/leaveService";
 import { getEmployees } from "../../services/employeeService";
 import {
   EmptyTableRow,
   FormGrid,
-  LeaveAlert,
   LeaveButton,
   LeaveCheckbox,
   LeaveField,
@@ -37,12 +38,17 @@ import {
   inputStyle,
   tableCellStyle,
 } from "../../components/leave/leaveStyles";
-import { formatLeaveDate, formatLeaveDays } from "../../utils/leaveUtils";
+import {
+  formatLeaveDate,
+  formatLeaveDays,
+  leaveNeedsClientApproval,
+} from "../../utils/leaveUtils";
 import { useAuth } from "../../hooks/useAuth";
 import LeaveClientApproval from "../../components/leave/LeaveClientApproval";
 import LeaveSplitNote from "../../components/leave/LeaveSplitNote";
 import LeaveSplitPreview from "../../components/leave/LeaveSplitPreview";
 import { useLeavePreview } from "../../hooks/useLeavePreview";
+import PageMessage from "../../components/common/PageMessage";
 
 const initialAdminLeaveForm = {
   employee_id: "",
@@ -54,7 +60,7 @@ const initialAdminLeaveForm = {
 };
 
 export default function ManagerLeavePage() {
-  const { role } = useAuth();
+  const { role, profile } = useAuth();
   const [requests, setRequests] = useState([]);
   const [approvedRequests, setApprovedRequests] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -62,6 +68,8 @@ export default function ManagerLeavePage() {
   const [adminLeaveForm, setAdminLeaveForm] = useState(initialAdminLeaveForm);
   const [adminOptionsLoading, setAdminOptionsLoading] = useState(true);
   const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [adminProofFile, setAdminProofFile] = useState(null);
+  const [adminProofKey, setAdminProofKey] = useState(0);
   const [comments, setComments] = useState({});
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState("");
@@ -142,6 +150,10 @@ export default function ManagerLeavePage() {
     (employee) => employee.id === adminLeaveForm.employee_id,
   );
 
+  const adminLeaveTypeIsPaid = Boolean(
+    leaveTypes.find((type) => type.id === adminLeaveForm.leave_type_id)?.is_paid,
+  );
+
   // How the on-behalf request would be booked (paid vs Leave Without Pay), shown before submitting.
   const adminLeavePreview = useLeavePreview({
     enabled:
@@ -158,6 +170,11 @@ export default function ManagerLeavePage() {
     isHalfDay: adminLeaveForm.is_half_day,
     halfDayDate: adminLeaveForm.start_date,
   });
+
+  // Paid leave needs the client's approval, unless every day would be booked as Leave Without Pay.
+  const adminProofRequired =
+    adminLeaveTypeIsPaid &&
+    !(adminLeavePreview?.uses_balance && Number(adminLeavePreview.paid_days) === 0);
 
   function handleAdminLeaveChange(event) {
     const { name, value, type, checked } = event.target;
@@ -201,6 +218,11 @@ export default function ManagerLeavePage() {
       return;
     }
 
+    if (adminProofRequired && !adminProofFile) {
+      setError("Attach the client's approval. Paid leave can't be approved without it.");
+      return;
+    }
+
     setAdminSubmitting(true);
 
     try {
@@ -208,9 +230,23 @@ export default function ManagerLeavePage() {
         ...adminLeaveForm,
         reason: adminLeaveForm.reason.trim(),
       });
+      let proofNote = "";
+      if (adminProofFile && created?.id) {
+        const paidPart =
+          (created.parts || []).find(
+            (part) => part.leave_type_id === adminLeaveForm.leave_type_id,
+          ) || created;
+        try {
+          await uploadLeaveProof(paidPart, adminProofFile);
+        } catch (uploadError) {
+          proofNote = ` The client approval wasn't attached (${uploadError.message}). Attach it from the pending list below; the leave can't be approved without it.`;
+        }
+      }
       setAdminLeaveForm(initialAdminLeaveForm);
+      setAdminProofFile(null);
+      setAdminProofKey((key) => key + 1);
       setSuccess(
-        `Leave request submitted for the employee and sent for manager approval.${splitMessage(created)}`,
+        `Leave request submitted for the employee and sent for manager approval.${splitMessage(created)}${proofNote}`,
       );
       await loadRequests(false);
     } catch (err) {
@@ -356,8 +392,8 @@ export default function ManagerLeavePage() {
         </div>
       }
     >
-      {error && <LeaveAlert type="error">{error}</LeaveAlert>}
-      {success && <LeaveAlert type="success">{success}</LeaveAlert>}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       {role === "admin" && (
         <LeaveSection
@@ -466,6 +502,23 @@ export default function ManagerLeavePage() {
                   }}
                 />
               </LeaveField>
+              {adminProofRequired && (
+                <LeaveField
+                  label="Client approval"
+                  required
+                  fullWidth
+                  hint="The client's approval email or a screenshot (PNG, JPG, PDF, EML, MSG, up to 5 MB). Paid leave can't be approved without it."
+                >
+                  <input
+                    key={adminProofKey}
+                    type="file"
+                    accept={LEAVE_PROOF_ACCEPT}
+                    disabled={adminSubmitting}
+                    onChange={(event) => setAdminProofFile(event.target.files?.[0] || null)}
+                    style={{ fontSize: 13 }}
+                  />
+                </LeaveField>
+              )}
             </FormGrid>
 
             <LeaveSplitPreview
@@ -504,7 +557,7 @@ export default function ManagerLeavePage() {
             "Comments",
             "Action",
           ]}
-          columnWidths={["22%", "18%", "21%", "27%", "12%"]}
+          columnWidths={["22%", "18%", "21%", "22%", "17%"]}
         >
           {requests.length === 0 ? (
             <EmptyTableRow colSpan={5}>No pending leave requests.</EmptyTableRow>
@@ -555,7 +608,11 @@ export default function ManagerLeavePage() {
                   {request.reason || "-"}
                   <LeaveClientApproval
                     request={request}
-                    mode={role === "admin" || role === "hr" ? "admin" : "view"}
+                    mode={
+                      request.submitted_by && request.submitted_by === profile?.id
+                        ? "applicant"
+                        : "view"
+                    }
                     onChanged={() => loadRequests(false)}
                   />
                 </td>
@@ -590,9 +647,17 @@ export default function ManagerLeavePage() {
                     <LeaveButton
                       type="button"
                       icon={Check}
-                      disabled={Boolean(actionId)}
+                      disabled={
+                        Boolean(actionId) ||
+                        (leaveNeedsClientApproval(request) && !request.attachment_path)
+                      }
+                      title={
+                        leaveNeedsClientApproval(request) && !request.attachment_path
+                          ? "The employee must attach the client's approval first."
+                          : undefined
+                      }
                       onClick={() => handleApprove(request)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       {actionId === request.id ? "Saving..." : "Approve"}
                     </LeaveButton>
@@ -602,7 +667,7 @@ export default function ManagerLeavePage() {
                       icon={X}
                       disabled={Boolean(actionId)}
                       onClick={() => handleReject(request.id)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       Reject
                     </LeaveButton>
@@ -629,7 +694,7 @@ export default function ManagerLeavePage() {
               "Revocation Reason",
               "Action",
             ]}
-            columnWidths={["22%", "18%", "22%", "27%", "11%"]}
+            columnWidths={["22%", "18%", "22%", "23%", "15%"]}
           >
             {approvedRequests.length === 0 ? (
               <EmptyTableRow colSpan={5}>
@@ -682,7 +747,11 @@ export default function ManagerLeavePage() {
                     {request.reason || "-"}
                     <LeaveClientApproval
                       request={request}
-                      mode={role === "admin" || role === "hr" ? "admin" : "view"}
+                      mode={
+                      request.submitted_by && request.submitted_by === profile?.id
+                        ? "applicant"
+                        : "view"
+                    }
                       onChanged={() => loadRequests(false)}
                     />
                   </td>
@@ -710,7 +779,7 @@ export default function ManagerLeavePage() {
                       icon={RotateCcw}
                       disabled={Boolean(actionId)}
                       onClick={() => handleRevoke(request.id)}
-                      style={{ borderRadius: 10, padding: "8px 11px" }}
+                      style={{ borderRadius: 10, padding: "8px 11px", whiteSpace: "nowrap" }}
                     >
                       {actionId === request.id ? "Revoking..." : "Revoke"}
                     </LeaveButton>

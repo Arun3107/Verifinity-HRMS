@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useStackTableLabels } from "../../hooks/useStackTableLabels";
 import {
-  AlertCircle,
   BadgeCheck,
   CalendarDays,
-  CheckCircle2,
   Clock,
   History,
   Pencil,
@@ -36,6 +35,7 @@ import {
   getLocalDateKey,
   parseDateOnly,
 } from "../../utils/leaveUtils";
+import PageMessage from "../../components/common/PageMessage";
 
 // Paid leave may go this far below zero (leave_settings.max_negative_balance; the server
 // enforces it and splits new requests past it into Leave Without Pay).
@@ -298,8 +298,12 @@ function calculateLeaveDays(
   return count;
 }
 
+const HISTORY_HEADERS = ["Type", "Dates", "Days", "Status", "Reason", "Action"];
+
 export default function MyLeavePage() {
   const [leaveTypes, setLeaveTypes] = useState([]);
+  const historyTableRef = useRef(null);
+  useStackTableLabels(historyTableRef, HISTORY_HEADERS);
   const [holidays, setHolidays] = useState([]);
   const [balances, setBalances] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -419,6 +423,11 @@ export default function MyLeavePage() {
     halfDayDate: form.half_day_date,
   });
 
+  // Paid leave needs the client's approval, unless every day would be booked as Leave Without Pay.
+  const proofRequired =
+    Boolean(selectedLeaveType?.is_paid) &&
+    !(shownPreview?.uses_balance && Number(shownPreview.paid_days) === 0);
+
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
     setForm((current) => {
@@ -501,6 +510,11 @@ export default function MyLeavePage() {
 
     if (calculatedDays <= 0) {
       setError("Selected dates do not include any working leave day.");
+      return;
+    }
+
+    if (!editingRequestId && proofRequired && !proofFile) {
+      setError("Attach the client's approval. Paid leave can't be approved without it.");
       return;
     }
 
@@ -612,7 +626,7 @@ export default function MyLeavePage() {
             await uploadLeaveProof(paidPart, proofFile);
             proofNote = " Client approval attached.";
           } catch (uploadError) {
-            proofNote = ` The client approval file was not attached (${uploadError.message}); add it from My Leave Requests.`;
+            proofNote = ` The client approval wasn't attached (${uploadError.message}). Attach it from My Leave Requests below; your leave can't be approved without it.`;
           }
         }
         setSuccess(
@@ -647,7 +661,7 @@ export default function MyLeavePage() {
         boxSizing: "border-box",
       }}
     >
-      <div
+      <div className="page-hero"
         style={{
           position: "relative",
           overflow: "hidden",
@@ -775,45 +789,9 @@ export default function MyLeavePage() {
         </div>
       ) : null}
 
-      {error && (
-        <div
-          style={{
-            background: "#fef2f2",
-            color: "#991b1b",
-            border: "1px solid #fecaca",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
+      <PageMessage tone="error" onClose={() => setError("")}>{error}</PageMessage>
 
-      {success && (
-        <div
-          style={{
-            background: "#ecfdf5",
-            color: "#166534",
-            border: "1px solid #bbf7d0",
-            borderRadius: 14,
-            padding: 14,
-            marginBottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontWeight: 700,
-          }}
-        >
-          <CheckCircle2 size={18} />
-          {success}
-        </div>
-      )}
+      <PageMessage tone="success" onClose={() => setSuccess("")}>{success}</PageMessage>
 
       <div
         style={{
@@ -964,8 +942,8 @@ export default function MyLeavePage() {
               {!editingRequestId && <LeaveSplitPreview preview={shownPreview} />}
             </div>
 
-            {!editingRequestId && (
-              <Field label="Client approval (optional)" fullWidth>
+            {!editingRequestId && proofRequired && (
+              <Field label="Client approval" required fullWidth>
                 <input
                   key={proofInputKey}
                   type="file"
@@ -974,9 +952,9 @@ export default function MyLeavePage() {
                   style={{ fontSize: 13 }}
                 />
                 <div style={{ marginTop: 4, color: "#64748b", fontSize: 12 }}>
-                  If the client approved this leave, attach their email or a screenshot
-                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Only you, your manager and Admin/HR can see it.
-                  You can also add it later from My Leave Requests.
+                  Required for paid leave: attach the client's approval email or a screenshot
+                  (PNG, JPG, PDF, EML, MSG, up to 5 MB). Your approver reviews it; the leave can't be
+                  approved without it. Only you, your manager and Admin/HR can see it.
                 </div>
               </Field>
             )}
@@ -1049,7 +1027,7 @@ export default function MyLeavePage() {
           title="Leave History"
           description="Review previous requests and manage requests awaiting approval."
         >
-          <div
+          <div ref={historyTableRef} className="stack-table"
             style={{
               width: "100%",
               maxWidth: "100%",
@@ -1078,14 +1056,7 @@ export default function MyLeavePage() {
               </colgroup>
               <thead style={{ background: "#f8fafc" }}>
                 <tr>
-                  {[
-                    "Type",
-                    "Dates",
-                    "Days",
-                    "Status",
-                    "Reason",
-                    "Action",
-                  ].map((heading) => (
+                  {HISTORY_HEADERS.map((heading) => (
                     <th key={heading} style={tableHeaderStyle}>
                       {heading}
                     </th>
@@ -1172,7 +1143,7 @@ export default function MyLeavePage() {
                           {request.reason}
                           <LeaveClientApproval
                             request={request}
-                            mode="employee"
+                            mode="applicant"
                             onChanged={loadLeaveData}
                           />
                         </td>

@@ -23,6 +23,7 @@ import {
   getManagerOptions,
   uploadEmployeeSignedOfferLetter,
 } from "../../services/employeeService";
+import PageMessage from "../../components/common/PageMessage";
 
 const inputStyle = {
   width: "100%",
@@ -301,20 +302,7 @@ export default function EmployeeCreatePage() {
       </div>
 
       <form onSubmit={handleSubmit} style={sectionCardStyle}>
-        {errorText && (
-          <div
-            style={{
-              background: "#fef2f2",
-              color: "#991b1b",
-              border: "1px solid #fecaca",
-              borderRadius: 10,
-              padding: 12,
-              marginBottom: 18,
-            }}
-          >
-            {errorText}
-          </div>
-        )}
+        <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
         <div
           style={{

@@ -113,12 +113,13 @@ const adminLinks = [
 
 const adminRoles = ["admin", "hr", "payroll"];
 
-function SidebarLink({ item }) {
+function SidebarLink({ item, onNavigate }) {
   const Icon = item.icon;
 
   return (
     <NavLink
       to={item.path}
+      onClick={onNavigate}
       style={({ isActive }) => ({
         display: "flex",
         alignItems: "center",
@@ -158,7 +159,8 @@ function SidebarSection({ title, children }) {
   );
 }
 
-export default function Sidebar() {
+// Desktop: a fixed column. Mobile (drawer set): slides in from the left over the page.
+export default function Sidebar({ drawer = null, onNavigate }) {
   const navigate = useNavigate();
   const { role, profile } = useAuth();
   const canSeeAdminPortal = adminRoles.includes(role);
@@ -170,16 +172,24 @@ export default function Sidebar() {
 
   return (
     <aside
+      id="app-navigation"
+      aria-label="Main menu"
+      inert={drawer && !drawer.open ? true : undefined}
       style={{
-        width: 260,
+        width: drawer ? "min(280px, 86vw)" : 260,
         background: "#0f172a",
         color: "white",
         padding: 20,
         display: "flex",
         flexDirection: "column",
-        height: "100vh",
-        position: "sticky",
+        height: drawer ? "100dvh" : "100vh",
+        position: drawer ? "fixed" : "sticky",
         top: 0,
+        left: 0,
+        zIndex: drawer ? 1100 : undefined,
+        transform: drawer && !drawer.open ? "translateX(-100%)" : "none",
+        transition: drawer ? "transform 200ms ease" : undefined,
+        boxShadow: drawer?.open ? "0 0 40px rgba(15, 23, 42, 0.45)" : undefined,
         alignSelf: "flex-start",
         overflowY: "auto",
         flexShrink: 0,
@@ -214,7 +224,7 @@ export default function Sidebar() {
           {employeeLinks
             .filter((item) => !item.roles || item.roles.includes(role))
             .map((item) => (
-              <SidebarLink key={`${item.label}-${item.path}`} item={item} />
+              <SidebarLink key={`${item.label}-${item.path}`} item={item} onNavigate={onNavigate} />
             ))}
         </nav>
       </SidebarSection>
@@ -234,7 +244,7 @@ export default function Sidebar() {
               {adminLinks
                 .filter((item) => !item.roles || item.roles.includes(role))
                 .map((item) => (
-                  <SidebarLink key={item.path} item={item} />
+                  <SidebarLink key={item.path} item={item} onNavigate={onNavigate} />
                 ))}
             </nav>
           </SidebarSection>

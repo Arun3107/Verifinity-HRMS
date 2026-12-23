@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
 import SelectField from "../../components/common/SelectField";
 import {
-  LeaveAlert,
   LeavePage,
   LeaveSection,
   LoadingText,
 } from "../../components/leave/LeaveManagementUI";
 import { getHolidayCalendar, getLeaveCalendar } from "../../services/leaveService";
+import PageMessage from "../../components/common/PageMessage";
 
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -235,7 +235,7 @@ export default function LeaveCalendarPage() {
           </label>
         </div>
 
-        {errorText && <LeaveAlert type="error">{errorText}</LeaveAlert>}
+        <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
         {loading ? (
           <LoadingText />
@@ -248,7 +248,7 @@ export default function LeaveCalendarPage() {
             <table style={{ borderCollapse: "collapse", fontSize: 11, minWidth: "100%" }}>
               <thead>
                 <tr>
-                  <th style={{ ...headCellStyle, textAlign: "left", minWidth: 180, position: "sticky", left: 0, zIndex: 1 }}>
+                  <th className="calendar-name" style={{ ...headCellStyle, textAlign: "left", minWidth: 180, position: "sticky", left: 0, zIndex: 1 }}>
                     Employee
                   </th>
                   {days.map((day) => {
@@ -273,7 +273,7 @@ export default function LeaveCalendarPage() {
               <tbody>
                 {people.map((person) => (
                   <tr key={person.id}>
-                    <td
+                    <td className="calendar-name"
                       style={{
                         padding: "7px 10px",
                         borderTop: "1px solid #e2e8f0",

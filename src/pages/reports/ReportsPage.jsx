@@ -10,7 +10,6 @@ import {
 import SelectField from "../../components/common/SelectField";
 import { SectionSkeleton } from "../../components/common/LoadingSkeleton";
 import {
-  LeaveAlert,
   LeavePage,
   LeaveSection,
 } from "../../components/leave/LeaveManagementUI";
@@ -18,6 +17,7 @@ import {
   getMonthlyLeaveReports,
   getTimesheetReport,
 } from "../../services/reportService";
+import PageMessage from "../../components/common/PageMessage";
 
 function getCurrentMonthKey() {
   const today = new Date();
@@ -491,7 +491,7 @@ export default function ReportsPage() {
         )
       }
     >
-      {errorText && <LeaveAlert type="error">{errorText}</LeaveAlert>}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
 
       <div
         style={{

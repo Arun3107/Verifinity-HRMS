@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  CheckCircle2,
   Laptop,
   Pencil,
   Plus,
@@ -15,6 +13,7 @@ import {
   getMyAssets,
   saveMyAsset,
 } from "../../services/assetService";
+import PageMessage from "../../components/common/PageMessage";
 
 const CUSTOM_ASSET_TYPE = "__custom__";
 
@@ -60,32 +59,6 @@ function formatDate(value) {
     month: "short",
     year: "numeric",
   }).format(new Date(`${value}T00:00:00`));
-}
-
-function Message({ type, children }) {
-  const isError = type === "error";
-  const Icon = isError ? AlertCircle : CheckCircle2;
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 9,
-        padding: "11px 13px",
-        marginBottom: 14,
-        border: `1px solid ${isError ? "#fecaca" : "#bbf7d0"}`,
-        borderRadius: 11,
-        background: isError ? "#fef2f2" : "#ecfdf5",
-        color: isError ? "#991b1b" : "#166534",
-        fontSize: 13,
-        fontWeight: 700,
-      }}
-    >
-      <Icon size={17} />
-      {children}
-    </div>
-  );
 }
 
 export default function EmployeeAssetsTab({ employeeId, readOnly = false }) {
@@ -208,8 +181,8 @@ export default function EmployeeAssetsTab({ employeeId, readOnly = false }) {
 
   return (
     <div>
-      {errorText && <Message type="error">{errorText}</Message>}
-      {successText && <Message type="success">{successText}</Message>}
+      <PageMessage tone="error" onClose={() => setErrorText("")}>{errorText}</PageMessage>
+      <PageMessage tone="success" onClose={() => setSuccessText("")}>{successText}</PageMessage>
 
       {!readOnly && (
         <div

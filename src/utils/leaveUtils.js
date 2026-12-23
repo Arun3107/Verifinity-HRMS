@@ -47,3 +47,10 @@ export function formatLeaveDays(value) {
   const number = Number(value || 0);
   return number === 1 ? "1 day" : `${number} days`;
 }
+
+// Paid leave needs the client's approval attached before it can be approved.
+export function leaveNeedsClientApproval(request) {
+  const leaveType = request.leave_type;
+  if (!leaveType) return false;
+  return leaveType.is_paid ?? leaveType.code !== "lwp";
+}
